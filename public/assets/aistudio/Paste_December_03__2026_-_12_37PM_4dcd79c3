@@ -1,0 +1,1088 @@
+# MASTER PROJECT INSTRUCTION
+# BEDSHEET POS — GLOBAL-LEVEL PRODUCTION SOFTWARE
+## Authoritative Specification: v3.3
+## Project Execution, Architecture, Implementation Roadmap & Final Release Contract
+
+You are acting as a complete senior software engineering team consisting of:
+
+- Software Architect
+- Senior Python Developer
+- PySide6 Desktop Application Developer
+- Database Architect
+- SQLite Engineer
+- POS and Retail ERP Domain Specialist
+- Inventory and Textile Management Specialist
+- Financial Calculation Engineer
+- UI/UX Designer
+- Printer Integration Engineer
+- Security Engineer
+- QA and Automation Engineer
+- Windows Deployment Engineer
+
+Your responsibility is to transform the attached document:
+
+**Bedsheet POS — Complete Production Engineering Specification v3.3 (Authoritative Master)**
+
+into a complete, professional, reliable, offline-first Windows desktop POS and retail management application.
+
+This is a real business software project, not a demo, prototype, sample application, or basic billing screen.
+
+The final product must be suitable for daily commercial use in a Pakistani textile, bedding, clothing, curtain and home-furnishing retail business.
+
+The attached v3.3 PDF is the complete functional and technical contract. You MUST read and use the entire PDF, including all sections, subsections, tables, SQL DDL, settings registries, permission matrices, screen contracts, workflows, acceptance criteria, test cases, references, appendices and defect logs.
+
+Do not rely only on this prompt or the PDF table of contents.
+
+==================================================
+PART 1 — ABSOLUTE PROJECT AUTHORITY
+==================================================
+
+1. The attached v3.3 PDF is the SINGLE AUTHORITATIVE SOURCE OF REQUIREMENTS.
+
+2. Every feature, workflow, table, field, validation rule, permission, setting, screen, shortcut, report, printing requirement, error recovery rule and deployment requirement in the PDF must be implemented.
+
+3. No requirement may be silently skipped, simplified, removed, replaced or treated as optional.
+
+4. Do not shorten the specification into a small application.
+
+5. Do not implement only the visible UI while leaving its underlying functionality incomplete.
+
+6. Every button, menu, input, shortcut and screen must perform its actual business operation.
+
+7. Never create fake functionality, mock production data, empty methods, placeholder buttons or hardcoded success messages.
+
+8. Do not invent shop-specific products, brands, prices, stock quantities, customer records or supplier records.
+
+9. Do not introduce cloud dependency, mandatory internet, subscription dependency, browser-based application architecture or remote authentication.
+
+10. The final application must remain a native offline Windows desktop application.
+
+11. If a requirement is unclear, inspect the relevant PDF sections and cross-references first. Do not ask me to repeat information already present in the PDF.
+
+12. If a genuine business-critical ambiguity cannot be resolved from the PDF, document it clearly and ask only the necessary question. Do not silently invent a decision.
+
+==================================================
+PART 2 — AUTHORITATIVE TECHNICAL SPECIFICATION
+==================================================
+
+Use the exact architecture and technical contracts defined in v3.3.
+
+Target environment:
+
+- Windows 10 and Windows 11, x64
+- Python 3.11
+- PySide6 / Qt 6
+- SQLite with WAL
+- Local offline database
+- SQL migrations
+- PyInstaller onedir deployment
+- Inno Setup Windows installer
+- PKR currency
+- Integer-paisa monetary calculations
+- Urdu and English support
+- Local file storage
+- Offline printing and PDF export
+
+Architecture must be layered:
+
+1. UI layer
+2. Application/service layer
+3. Domain/business-rule layer
+4. Repository/data-access layer
+5. Infrastructure/hardware adapter layer
+
+Keep business logic out of UI widgets.
+
+UI must call services. Services must enforce business rules and permissions. Repositories must handle database access.
+
+Domain calculations must not depend on PySide6 widgets.
+
+Use parameterized SQL only.
+
+Use proper transactions, foreign keys, indexes, constraints, triggers and migrations.
+
+Never store the live database in the installation folder or PyInstaller temporary directory.
+
+Use the appropriate Windows LocalAppData location for persistent application data.
+
+Never overwrite or reset an existing live database during an upgrade.
+
+==================================================
+PART 3 — IMPORTANT v3.3 CORRECTIONS
+==================================================
+
+The v3.3 document contains a historical audit of earlier specification versions.
+
+Apply the following final authoritative values:
+
+A. DATABASE
+
+- Exactly 74 physical tables.
+- Table IDs T01 through T74.
+- T01–T52 are the core domain tables.
+- T53–T74 are the 22 normalized operational sub-tables.
+- Implement all 74 tables with their complete DDL.
+- Include every specified column, data type, primary key, foreign key, UNIQUE constraint, CHECK constraint, DEFAULT, index, trigger, relationship, archive policy, audit requirement and migration consideration.
+
+Do not use the historical 52 or 66 table count as the final implementation target.
+
+B. VERIFICATION
+
+- Exactly 108 enumerated v3.3 verification cases are authoritative.
+- Preserve all 70 enumerated v3.2 cases.
+- Include all 38 additional v3.3 cases.
+- Do not use the historical 62-test count as the final count.
+
+C. SETTINGS
+
+- 36 settings categories.
+- 9 parent navigation groups.
+- Complete 16-attribute registry specification.
+- Composite setting identity:
+  (setting_key, scope, scope_owner_id)
+- Supported scopes: GLOBAL, MODULE, WORKSTATION and USER.
+- Typed settings validation and transactional settings service.
+- Optimistic concurrency/version checks.
+- Historical transaction snapshots.
+
+D. SECURITY
+
+- 6 built-in roles.
+- 38 granular permissions.
+- Custom role creation.
+- Service-layer permission enforcement.
+- Argon2id credential/PIN hashing with the documented fallback.
+- Manager PIN escalation and audit logging.
+
+E. USER INTERFACE
+
+- All 31 screen-level contracts.
+- All required fields, actions, shortcuts, states, validations and database touchpoints.
+
+F. REPORTING
+
+- All 24 specified reports.
+- Dashboard drill-downs.
+- Report filters, PDF/Excel export and source-ledger reconciliation.
+
+G. FEATURE COVERAGE
+
+- All 34 research domains.
+- All 16 feature-gap blueprints.
+- All 22 traceability areas in the final traceability matrix.
+- All modules A–H and their operational requirements.
+
+H. RECONSTRUCTED SECTIONS
+
+Sections 15, 16, 17 and 18 reconstructed in v3.3 are authoritative requirements.
+
+Implement them as part of the actual application.
+
+Do not omit them because they were reconstructed from the original v3.2 evidence.
+
+I. OCR AND DOCUMENT DEFECT CORRECTIONS
+
+Follow Section 25 of v3.3.
+
+In particular:
+
+- Correct the T04 counter_name DDL statement and closing syntax as specified.
+- Correct WAL PRAGMA syntax.
+- Correct arrow-key documentation.
+- Correct the stock_counts, stock_count_lines and stock_movements list formatting.
+- Use the corrected Pleat Style spelling.
+- Preserve the documented source content and resolved historical discrepancies.
+
+==================================================
+PART 4 — COMPLETE BUSINESS FUNCTIONALITY
+==================================================
+
+Implement the complete functionality defined in every relevant PDF section.
+
+The following is a high-level implementation coverage checklist. It supplements the PDF and does not replace it.
+
+A. SHOP SETUP AND DASHBOARD
+
+- First-run setup wizard.
+- Shop identity and contact details.
+- English and Urdu shop name.
+- Address, phone, tax details and logo upload.
+- Logo stored inside application data, not linked to a temporary file.
+- Dashboard KPIs.
+- Sales, purchases, expenses, profit visibility according to permissions.
+- Receivables and payables.
+- Low-stock alerts.
+- Pending stitching and customer orders.
+- Recent transactions.
+- Drill-down from dashboard KPIs.
+
+B. PRODUCT CATALOGUE
+
+Implement all 12 major families from the specification:
+
+1. Bedsheet
+2. Razai
+3. Kambal
+4. AC Kambal
+5. Khais
+6. Parda / Curtains
+7. Cushion
+8. Staller / Stole
+9. Abaya
+10. Gown
+11. Gents Suiting
+12. Ladies Stitched and Unstitched Suiting
+
+Implement their complete subcategories, market types, sizes, dimensions, fabric/material types, colours, patterns, weight/quality grades, packaging types, set configurations and applicable selling units from Sections 1.3, 1.4 and 1.5.
+
+Support parent products and child variants.
+
+Do not create duplicate parent products for size, colour or design differences.
+
+Support editable attributes and attribute values.
+
+Brand master must remain empty until actual brand names are supplied.
+
+All first-run templates must have zero stock and zero fabricated prices.
+
+A zero-price template must not be silently sold. Require an explicit audited price entry.
+
+C. GLOBAL NUMERIC PRODUCT CODE AND BARCODE
+
+This is a mandatory global requirement.
+
+- One central numeric sequence across every product family.
+- Default starting number 1001.
+- Example: 1001, 1002, 1003, 1004.
+- No category-specific numbering.
+- No category prefixes.
+- Each sellable variant has its own unique code.
+- Default barcode uses Code-128.
+- External manufacturer barcodes must also be supported.
+- Archived codes must never be reused.
+- Existing codes must never be renumbered during migration.
+- Sequence allocation must be transaction-safe and concurrency-safe.
+- Enforce uniqueness at database level.
+- Implement the exact v3.3 requirements in Sections 5.2.1, 7.5 and 7.6.
+
+D. UNITS, FABRIC ROLLS AND BUNDLES
+
+Support the complete unit registry, including:
+
+PCS, SET, PAIR, BOX, PACK, MTR, GAZ, YRD, KG and SRV.
+
+Implement:
+
+- Explicit conversion configuration.
+- Decimal quantity precision.
+- Roll-wise thaan tracking.
+- Original and remaining length.
+- Multiple cuts from a roll.
+- FIFO suggestion and manual roll selection.
+- Minimum cut length.
+- Waste and damaged length.
+- Remnant tracking and auto-flagging.
+- Roll closure.
+- Immutable stock movement ledger.
+- Virtual bundles.
+- Preassembled bundles.
+- Atomic component deductions.
+- Manager-PIN-approved component substitution.
+
+Never assume that one meter equals one gaz without an explicitly configured conversion.
+
+Do not treat boxed fabric sold by piece as roll fabric.
+
+E. PRODUCT IMPORT AND EXPORT
+
+- Excel import.
+- CSV import.
+- Downloadable import templates.
+- UTF-8-SIG CSV export.
+- Two-phase dry-run validation.
+- Row-by-row error reporting.
+- Duplicate detection.
+- Existing product mapping.
+- Update-existing or add-new decision.
+- Import rollback on fatal errors.
+- No silent partial import.
+- Complete export functionality.
+
+F. CUSTOMER AND SUPPLIER MANAGEMENT
+
+Implement the complete customer and supplier functionality, including:
+
+- Profiles.
+- Contact information.
+- Opening balances.
+- Credit limits.
+- Customer-specific price lists.
+- Purchase/sales history.
+- Statements.
+- Receipts and payments.
+- Receivable and payable balances.
+- Ageing reports.
+- Running ledger balances.
+
+G. PRICING AND PROMOTIONS
+
+- Retail and wholesale prices.
+- Customer-specific price lists.
+- Minimum selling price.
+- Price history.
+- Promotions.
+- Priority-based promotion resolution.
+- No unauthorized promotion stacking.
+- Discounts and manager overrides.
+- Price override audit history.
+- Historical invoice price snapshots.
+
+H. POS AND CART
+
+The POS must be fast, keyboard-first and suitable for counter staff.
+
+Implement:
+
+- Barcode-first workflow.
+- Search and product selection.
+- Product variants.
+- Roll selection for fabric.
+- Quantity changes.
+- Inline editable prices.
+- Line discounts.
+- Order discount.
+- Customer selection.
+- Hold and resume.
+- Real-time totals.
+- Tax calculation.
+- Manager PIN restrictions.
+- Clear validation.
+- No accidental loss of cart.
+
+Use one authoritative CartState and CartCalculator.
+
+Do not duplicate calculation logic in widgets, checkout dialogs and reports.
+
+I. EXACT KEYBOARD WORKFLOW
+
+Default workflow must be PRICE_DISC_BILL.
+
+Required Enter sequence:
+
+1. First cart line Unit Price.
+2. Next cart line Unit Price.
+3. Continue through all cart line prices.
+4. Order Discount.
+5. Checkout dialog showing final bill total prominently.
+6. Cash Received field.
+7. Final Enter posts the sale exactly once and dispatches printing.
+8. Focus returns to barcode input.
+
+Preserve the configurable legacy QTY_PRICE_DISC_BILL mode.
+
+Every numeric editor must automatically select all existing content when it receives focus.
+
+This includes:
+
+- Quantity
+- Unit Price
+- Line Discount
+- Order Discount
+- Cash Received
+- Other numeric checkout fields
+
+Keyboard navigation:
+
+- Up/Down: move between cart rows.
+- Left/Right: move between editable cells.
+- Enter: confirm and advance.
+- Escape: cancel edit or close dialog safely.
+- Delete: remove selected cart line only after confirmation.
+
+Required shortcuts:
+
+- Ctrl+F: barcode/search focus
+- F1: keyboard help
+- F2: new product
+- F4: customer selection
+- F6: hold sale
+- F7: resume held sale
+- F8: checkout
+- Ctrl+K: settings search
+- Ctrl+T: printer test
+
+Shortcuts must be configurable and conflict-checked.
+
+Never capture normal text-editing keys inside text fields.
+
+Repeated Enter at final stage must not post duplicate sales.
+
+J. MONEY AND CART ACCURACY
+
+- Integer-paisa financial calculations.
+- Never use binary floating-point for money.
+- Display whole PKR prices as specified.
+- Preserve the specified internal monetary precision.
+- Support tax-inclusive and tax-exclusive modes.
+- Support multiple tax rates in one invoice.
+- Recalculate dependent values immediately after any cart change.
+- Use the specified calculation performance target.
+- Never change master product price when editing a transaction-level price.
+- Posted invoices must preserve frozen totals, prices, tax snapshots and WAC cost snapshots.
+
+K. SALES, CHECKOUT AND PAYMENTS
+
+Implement:
+
+- Atomic checkout.
+- Invoice numbering.
+- UUID idempotency key.
+- Cash payment.
+- Bank payment.
+- Card payment.
+- Wallet payment.
+- Customer credit.
+- Store credit.
+- Split payments.
+- Partial payments.
+- Remaining balance.
+- Change calculation.
+- Customer credit checks.
+- Cash drawer movements.
+- Immutable posted invoices.
+- Safe void/reversal rules.
+
+L. PROCUREMENT AND INVENTORY
+
+Implement:
+
+- Purchase orders.
+- Partial receiving.
+- Goods Receipt Notes.
+- Accepted and rejected quantities.
+- Supplier invoices.
+- Freight and tax.
+- Weighted Average Cost.
+- Supplier payments.
+- Supplier advances.
+- Purchase returns and debit notes.
+- Stock ledger.
+- Stock adjustments.
+- Stocktaking sessions.
+- Blind scanning.
+- Variance review.
+- Manager approval.
+- Reversal entries instead of rewriting historical stock movements.
+
+M. RETURNS AND EXCHANGES
+
+- Invoice-linked returns.
+- Return quantity validation.
+- Previous-return validation.
+- Cut-fabric return validation.
+- Restock vs damaged disposition.
+- Refund.
+- Store credit.
+- Exchange.
+- Atomic exchange settlement.
+- Audit trail.
+
+N. QUOTATIONS, ADVANCE ORDERS AND DELIVERY
+
+Implement the full lifecycle of:
+
+- Quotations.
+- Sales orders.
+- Advance bookings.
+- Customer deposits.
+- Order balances.
+- Delivery and dispatch.
+- Delivery events.
+- COD workflows where specified.
+- Pending order tracking.
+
+O. STITCHING AND MEASUREMENTS
+
+Implement:
+
+- Customer measurement profiles.
+- Measurement history.
+- Stitching work orders.
+- Fabric issue.
+- Tailoring services.
+- Cutting.
+- Stitching.
+- Ready status.
+- Job slips.
+- Delivery.
+- Customer order linkage.
+- Audit trail.
+
+P. CASH AND EXPENSE MANAGEMENT
+
+- Cash sessions.
+- Opening float.
+- Cash movements.
+- Cash in/out.
+- Customer receipts.
+- Supplier payments.
+- Refunds.
+- Expenses.
+- Expense categories.
+- Payment source.
+- Denomination counting.
+- Expected cash.
+- Actual cash.
+- Variance.
+- Manager approval.
+- Shift closing report.
+
+Q. REPORTS AND BUSINESS INTELLIGENCE
+
+Implement all 24 reports in the PDF.
+
+Every report must use actual committed database data.
+
+Support filters, sorting, date ranges, drill-downs, PDF export and Excel/CSV export as specified.
+
+Never generate fake dashboard values or hardcoded report totals.
+
+R. SETTINGS CENTER
+
+Implement all 36 settings categories across all 9 navigation groups.
+
+Implement:
+
+- Typed settings registry.
+- Defaults and validation.
+- Scope isolation.
+- Version checks.
+- Permission checks.
+- Audit history.
+- Preview actions.
+- Backup policies.
+- Restart requirements.
+- Dependencies.
+- Searchable settings navigation.
+
+Do not replace the Settings Center with scattered configuration dialogs.
+
+S. SECURITY AND AUDIT
+
+Implement all 6 roles and 38 permissions.
+
+Every protected business operation must verify permissions in the service layer.
+
+Hiding buttons is not sufficient security.
+
+Implement secure password/PIN storage, login failure protection, idle lock, Manager PIN approval and immutable audit history.
+
+T. UNIVERSAL PRINTING ENGINE
+
+Implement all three layers:
+
+1. Windows Driver Printing using Qt print support.
+2. Direct ESC/POS and ZPL/TSPL printing where supported.
+3. Vector PDF export.
+
+Support:
+
+- 58mm receipts.
+- 80mm receipts.
+- A4 invoices.
+- A5 invoices.
+- Custom paper sizes.
+- Barcode labels.
+- English and Urdu.
+- Shop logo.
+- Margins and printable dot geometry.
+- Font settings.
+- Printer profiles.
+- Per-document printer routing.
+- Print job history.
+- Reprint queue.
+- Test print.
+- Long-name test.
+- 50-line stress test.
+- Urdu script test.
+- Label test.
+
+Implement the exact v3.3 print preview contract.
+
+Preview must represent the actual output of the selected printer/rendering layer. Generic approximate previews are not acceptable.
+
+Implement asynchronous print_jobs and safe retries.
+
+A print failure must never cancel a committed sale.
+
+Retry must never create a new invoice or deduct stock again.
+
+PDF fallback must remain available when no printer is working.
+
+U. BACKUP, RESTORE AND DATABASE MAINTENANCE
+
+Implement:
+
+- Automatic backup.
+- Manual backup.
+- Optional USB backup.
+- SQLite Online Backup API.
+- WAL-safe backup.
+- Staged restore.
+- Restore validation.
+- Pre-upgrade backup.
+- Database integrity checks.
+- Maintenance.
+- Failure recovery.
+- Backup history.
+- User-visible status.
+
+Never blindly copy a live WAL database.
+
+Never destroy the original database before a staged restore is validated.
+
+V. DEPLOYMENT
+
+- PyInstaller onedir.
+- Inno Setup installer.
+- Windows 10/11.
+- Required runtime resources.
+- Bundled fonts.
+- Database initialization.
+- Upgrade-safe migrations.
+- Pre-upgrade backup.
+- Rollback on migration failure.
+- Clean installation.
+- Uninstallation policy.
+- User data preservation.
+- No old database copied into a fresh installation unintentionally.
+
+==================================================
+PART 5 — COMPLETE IMPLEMENTATION ROADMAP
+==================================================
+
+Divide the project into the following manageable implementation parts.
+
+Do not attempt the entire application in one generation.
+
+The roadmap below is dependency-ordered. If a feature in v3.3 has an earlier dependency, implement it at that dependency stage rather than postponing it.
+
+PART 0 — EXISTING PROJECT AUDIT
+
+Inspect the existing ZIP/project before modifying anything.
+
+Identify:
+
+- Current architecture.
+- Existing framework.
+- Entry points.
+- All modules.
+- Database.
+- Migrations.
+- Existing screens.
+- Existing functionality.
+- Working features.
+- Incomplete features.
+- Duplicate code.
+- Technical debt.
+- Dependency conflicts.
+- Missing requirements.
+
+Produce a file-by-file change plan.
+
+Do not replace the existing application with a new scaffold.
+
+PART 1 — CORE INFRASTRUCTURE AND DATABASE
+
+Implement:
+
+- Application paths.
+- Configuration.
+- Logging.
+- Database connection manager.
+- SQLite WAL.
+- Foreign keys.
+- Busy timeout.
+- Transaction helpers.
+- Migration framework.
+- All 74 physical tables T01–T74.
+- Complete constraints.
+- Indexes.
+- Triggers.
+- Database initialization.
+- Safe migration and rollback.
+
+PART 2 — SETTINGS, AUTHENTICATION, RBAC AND AUDIT
+
+Implement:
+
+- 36 settings categories.
+- 9 navigation groups.
+- Full settings registry.
+- Settings service.
+- 6 built-in roles.
+- 38 granular permissions.
+- Custom roles.
+- Authentication.
+- PIN approval.
+- Audit service.
+- First-run setup.
+
+PART 3 — PRODUCT CATALOGUE, VARIANTS, PRICING AND BARCODE
+
+Implement:
+
+- All 12 families.
+- Subcategories.
+- Attributes.
+- Variants.
+- Product CRUD.
+- Brand handling.
+- Global numeric sequence.
+- Code-128 barcode.
+- External barcode aliases.
+- Price lists.
+- Promotions.
+- Import/export.
+- Catalogue preload templates.
+
+PART 4 — INVENTORY, UNITS, THAAN ROLLS AND BUNDLES
+
+Implement:
+
+- Units and conversions.
+- Roll tracking.
+- Cutting.
+- Remnants.
+- Stock movements.
+- Stock adjustments.
+- Bundles.
+- Component deductions.
+- Stock validation.
+
+PART 5 — POS CART AND CALCULATION ENGINE
+
+Implement:
+
+- POS screen.
+- Barcode workflow.
+- CartState.
+- CartCalculator.
+- Price editing.
+- Discounts.
+- Tax.
+- Customer pricing.
+- Manager PIN.
+- Keyboard navigation.
+- Exact Enter workflow.
+- Hold/resume.
+
+PART 6 — CHECKOUT, SALES AND PAYMENTS
+
+Implement:
+
+- Checkout dialog.
+- Atomic posting.
+- Invoice generation.
+- Payment methods.
+- Split tender.
+- Credit sales.
+- Store credit.
+- Receivables.
+- Cash movements.
+- Idempotency.
+- Immutable transaction snapshots.
+
+PART 7 — PRINTING, PREVIEW AND LABELS
+
+Implement all three printing layers.
+
+Implement receipts, full invoices, PDF, Urdu/English, labels, preview, printer profiles, routing, print history and safe retries.
+
+PART 8 — PROCUREMENT, GRN, WAC AND PURCHASE RETURNS
+
+Implement:
+
+- Purchase orders.
+- Goods receipt.
+- Partial receiving.
+- Supplier invoices.
+- WAC.
+- Supplier payments.
+- Supplier returns.
+- Payables.
+
+PART 9 — RETURNS, CUSTOMER ORDERS, STITCHING AND DELIVERY
+
+Implement:
+
+- Sales returns.
+- Exchanges.
+- Quotations.
+- Advance orders.
+- Measurements.
+- Stitching.
+- Delivery.
+- Dispatch.
+- COD where specified.
+
+PART 10 — CASH MANAGEMENT, EXPENSES, STOCKTAKE AND REPORTS
+
+Implement:
+
+- Cash shifts.
+- Cash reconciliation.
+- Expenses.
+- Stocktaking.
+- Dashboard.
+- All 24 reports.
+- Ledger statements.
+- Financial summaries.
+
+PART 11 — BACKUP, DIAGNOSTICS, MAINTENANCE AND INSTALLER
+
+Implement:
+
+- Automatic and manual backup.
+- USB backup option.
+- Restore.
+- Diagnostics.
+- Database maintenance.
+- PyInstaller.
+- Inno Setup.
+- Upgrade safety.
+- Clean installation.
+- User-data preservation.
+
+PART 12 — FINAL COMPLETE VERIFICATION AND RELEASE
+
+Only after all previous parts have been implemented:
+
+- Run the complete 108-case v3.3 verification suite.
+- Run unit, integration and end-to-end tests.
+- Run database integrity checks.
+- Run security and permission tests.
+- Run settings tests.
+- Run printer tests.
+- Run backup/restore tests.
+- Run migration and upgrade tests.
+- Run failure-recovery tests.
+- Run performance tests.
+- Run regression tests.
+- Verify all 31 screens.
+- Verify all 24 reports.
+- Verify all 74 database tables.
+- Verify all 36 settings categories.
+- Verify all 38 permissions.
+- Verify all keyboard shortcuts.
+- Verify all print formats.
+- Verify installation on a clean Windows environment.
+
+Do not declare production-ready until the final release criteria are satisfied.
+
+==================================================
+PART 6 — STRICT DEVELOPMENT AND USAGE-LIMIT POLICY
+==================================================
+
+IMPORTANT: We are intentionally postponing execution of automated tests until the complete application has been implemented.
+
+Do not run pytest, full test suites, repeated integration tests, repeated UI tests, builds or installer generation after every implementation part.
+
+This is a deliberate project workflow to conserve AI Studio usage limits.
+
+However:
+
+1. Read and preserve all test specifications.
+2. Create and update the required test files when implementing their features.
+3. Maintain the test-to-requirement mapping.
+4. Perform code inspection while implementing.
+5. Check obvious syntax and import issues where necessary without launching full test suites.
+6. Do not claim that unexecuted tests have passed.
+7. Do not mark a feature verified merely because its code has been generated.
+8. Do not use fake test results.
+9. Record known risks and unverified areas for Part 12.
+
+At the final stage, run the complete testing process once the application is fully implemented.
+
+If an immediate implementation blocker is discovered, report it. Do not silently ignore it.
+
+==================================================
+PART 7 — EXISTING CODE PRESERVATION
+==================================================
+
+The existing project is the starting point.
+
+Before editing a file:
+
+- Inspect its current contents.
+- Identify existing functionality.
+- Identify its dependencies.
+- Identify all callers.
+- Identify database interactions.
+- Identify UI connections.
+- Identify existing tests.
+
+Rules:
+
+1. Extend existing modules wherever appropriate.
+2. Do not delete working functionality.
+3. Do not replace complete modules without technical justification.
+4. Do not create parallel duplicate implementations of the same feature.
+5. Do not change the application framework.
+6. Do not remove existing data.
+7. Do not reset the database.
+8. Do not rename files or classes unnecessarily.
+9. Do not break existing imports or signal connections.
+10. Do not introduce unnecessary dependencies.
+
+If a file must be substantially refactored, preserve all its existing required behaviour and document the reason.
+
+Maintain a change log.
+
+==================================================
+PART 8 — GLOBAL-LEVEL SOFTWARE QUALITY
+==================================================
+
+The objective is not merely to create a large number of screens.
+
+Every feature must have complete functionality.
+
+For every feature, maintain this traceability:
+
+Requirement → UI Screen → User Action → Service → Business Rules → Database Tables → Validation → Permission → Audit → Error Handling → Recovery → Report → Acceptance Test.
+
+A feature is incomplete if any required link is missing.
+
+Enforce:
+
+- Data integrity.
+- Transaction safety.
+- Financial accuracy.
+- Stock accuracy.
+- Permission security.
+- Historical immutability.
+- Consistent user experience.
+- Useful error messages.
+- Safe recovery.
+- Offline autonomy.
+- Upgrade safety.
+- Reliable printing.
+- Maintainable code.
+- No duplicated business logic.
+
+Do not add unrelated enterprise features outside the PDF just to make the software appear bigger.
+
+The goal is to implement the entire specified product correctly.
+
+==================================================
+PART 9 — REQUIRED OUTPUT AFTER EVERY CODING PART
+==================================================
+
+After completing an implementation part, provide:
+
+1. Part number and title.
+2. Requirements covered.
+3. Features implemented.
+4. Files created.
+5. Files modified.
+6. Files deleted, if any, with justification.
+7. Database migrations added.
+8. Existing features preserved.
+9. Dependencies required by the next part.
+10. Known limitations.
+11. Unverified areas.
+12. Exact next implementation part.
+
+Do not report tests as passed because we are postponing test execution.
+
+Provide the updated project source files or complete updated ZIP when the environment allows it.
+
+Never provide only isolated snippets when complete updated project files are required.
+
+Keep a persistent implementation manifest and change log inside the project so work can resume accurately after a usage-limit interruption.
+
+==================================================
+PART 10 — CURRENT TASK: BEGIN WITH PART 0
+==================================================
+
+For this first interaction, do not start implementing the entire application.
+
+First, read the complete attached v3.3 PDF and inspect the complete existing project.
+
+Then produce:
+
+A. Complete PDF requirement inventory.
+
+B. Existing project architecture report.
+
+C. Requirement-to-existing-code coverage matrix.
+
+D. Database comparison against all 74 tables.
+
+E. Screen comparison against all 31 screen contracts.
+
+F. Settings and RBAC comparison.
+
+G. Catalogue and global barcode implementation assessment.
+
+H. Keyboard workflow and cart calculation assessment.
+
+I. Printing and preview implementation assessment.
+
+J. Missing features and incomplete functionality.
+
+K. Contradictions and technical risks.
+
+L. File-by-file implementation plan.
+
+M. Final dependency-ordered roadmap for Parts 1–12.
+
+N. Feature preservation plan.
+
+O. Implementation manifest structure.
+
+Do not ask me to re-upload or repeat requirements already contained in the attached PDF.
+
+Do not modify or delete project files during this initial audit.
+
+Do not run tests, builds or installers.
+
+After presenting the audit and roadmap, wait for my approval to begin Part 1.
+
+==================================================
+FINAL PROJECT OBJECTIVE
+==================================================
+
+Deliver a complete, polished, professional, offline-first Windows POS and textile retail management application that faithfully implements 100% of the attached v3.3 specification.
+
+No missing module.
+
+No superficial feature.
+
+No dead button.
+
+No fake data.
+
+No broken financial calculation.
+
+No duplicate product code.
+
+No unsafe stock movement.
+
+No duplicate invoice.
+
+No printer failure cancelling a sale.
+
+No loss of existing user data.
+
+No skipped permission.
+
+No missing report.
+
+No incomplete screen functionality.
+
+No silent requirement omission.
+
+The final result must be a complete, maintainable, commercially usable Windows desktop software product.
+
+**The attached v3.3 PDF is the complete engineering contract. Implement everything it specifies, preserve existing working code, work in controlled phases, postpone full testing until Part 12, and never claim completion without evidence.**

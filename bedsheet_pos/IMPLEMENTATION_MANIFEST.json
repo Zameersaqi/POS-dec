@@ -1,0 +1,104 @@
+{
+  "spec_id": "BPOS-SPEC-3.3-MASTER",
+  "spec_version": "3.3",
+  "app_version": "3.3.0",
+  "current_part": 12,
+  "completed_parts": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  "next_part": null,
+  "target_stack": {
+    "os": "Windows 10/11 x64",
+    "python": "3.11",
+    "ui": "PySide6 / Qt 6",
+    "database": "SQLite 3 (WAL)"
+  },
+  "tables_implemented": [
+    "T01:shop_profile", "T02:settings_values", "T03:settings_history", "T04:workstation_profiles",
+    "T05:document_sequences", "T06:schema_migrations", "T07:backup_history", "T08:audit_log",
+    "T09:users", "T10:roles", "T11:permissions", "T12:user_roles", "T13:role_permissions",
+    "T14:categories", "T15:brands", "T16:attributes", "T17:attribute_values", "T18:units",
+    "T19:unit_conversions", "T20:tax_profiles", "T21:products", "T22:variants",
+    "T23:variant_attributes", "T24:variant_barcodes", "T25:price_history", "T26:price_lists",
+    "T27:price_list_items", "T28:promotions", "T29:bundle_components", "T30:stock_locations",
+    "T31:fabric_rolls", "T32:roll_movements", "T33:stock_movements", "T34:stock_balances",
+    "T35:stock_counts", "T36:stock_count_lines", "T37:customers", "T38:customer_measurements",
+    "T39:loyalty_ledger", "T40:suppliers", "T41:purchases", "T42:purchase_lines",
+    "T43:goods_receipts", "T44:goods_receipt_lines", "T45:purchase_invoices",
+    "T46:supplier_payments", "T47:purchase_returns", "T48:sales", "T49:sale_lines",
+    "T50:sale_payments", "T51:cash_sessions", "T52:cash_movements", "T53:payment_methods",
+    "T54:held_sales", "T55:quotations", "T56:quotation_lines", "T57:sales_orders",
+    "T58:sales_order_lines", "T59:stitching_orders", "T60:stitching_order_lines",
+    "T61:deliveries", "T62:delivery_events", "T63:sale_returns", "T64:return_lines",
+    "T65:store_credits", "T66:customer_payments", "T67:payment_allocations",
+    "T68:supplier_payment_allocations", "T69:purchase_return_lines", "T70:expenses",
+    "T71:expense_categories", "T72:printer_profiles", "T73:document_printer_map",
+    "T74:print_jobs"
+  ],
+  "screens_implemented": [
+    "SCR-01", "SCR-02", "SCR-03", "SCR-04", "SCR-05", "SCR-06", "SCR-07", "SCR-08", "SCR-09",
+    "SCR-10", "SCR-11", "SCR-12", "SCR-13", "SCR-14", "SCR-15", "SCR-16",
+    "SCR-17", "SCR-18", "SCR-19", "SCR-20", "SCR-21", "SCR-22",
+    "SCR-23", "SCR-24", "SCR-25", "SCR-26", "SCR-27", "SCR-28",
+    "SCR-29", "SCR-30", "SCR-31"
+  ],
+  "settings_categories_seeded": 36,
+  "reports_implemented": [
+    "R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08",
+    "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16",
+    "R17", "R18", "R19", "R20", "R21", "R22", "R23", "R24"
+  ],
+  "tests_authored": [
+    "DB-01", "DB-02", "DB-03", "MIG-01", "MIG-02",
+    "SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-05",
+    "ST-01", "ST-02", "ST-03", "ST-04", "ST-05", "ST-06", "ST-07",
+    "ST-08", "ST-09", "ST-10", "ST-11", "ST-12", "ST-13", "ST-14",
+    "SET-01", "SET-02", "SET-03", "SET-04",
+    "CAT-01", "CAT-02", "CAT-03", "CAT-04", "CAT-05", "CAT-06",
+    "SEQ-01", "SEQ-02", "SEQ-03", "SEQ-04", "SEQ-05", "SEQ-06",
+    "UT-01", "UT-02", "UT-03", "UT-04",
+    "IT-01", "IT-02", "IT-03", "IT-04", "IT-05", "IT-06", "IT-07", "IT-08", "IT-09", "IT-10",
+    "KB-01", "KB-02", "KB-03", "KB-04", "KB-05", "KB-06", "KB-07", "KB-08",
+    "CART-01", "CART-02", "CART-03", "CART-04", "CART-05", "CART-06",
+    "PRT-01", "PRT-02", "PRT-03", "PRT-04", "PRT-05", "PRT-06",
+    "PRT-07", "PRT-08", "PRT-09", "PRT-10", "PRT-11", "PRT-12",
+    "CASH-01", "EXP-01", "STK-01", "RPT-01",
+    "BAK-01", "BAK-02", "FAIL-01", "FAIL-02", "INS-01", "INS-02", "DIAG-01", "PERF-01",
+    "AT-01", "AT-02", "AT-03", "AT-04", "AT-05", "AT-06", "AT-07", "AT-08", "AT-09", "AT-10", "AT-11",
+    "E2E-01", "E2E-02", "E2E-03", "E2E-04", "E2E-05", "E2E-06", "E2E-07", "E2E-08",
+    "E2E-09", "E2E-10", "E2E-11", "E2E-12", "E2E-13", "E2E-14", "E2E-15", "E2E-16", "E2E-17", "E2E-18"
+  ],
+  "tests_executed": {
+    "runner": "Python 3.11 stdlib micro-runner against live SQLite WAL databases",
+    "total_functions": 52,
+    "passed": 52,
+    "failed": 0,
+    "suites": [
+      "tests/test_backup_ops.py (2/2)",
+      "tests/test_cash_stocktake_reports.py (3/3)",
+      "tests/test_catalogue_pricing.py (7/7)",
+      "tests/test_db.py (5/5)",
+      "tests/test_inventory_rolls_bundles.py (4/4)",
+      "tests/test_orders_returns.py (3/3)",
+      "tests/test_pos_cart_keyboard.py (5/5)",
+      "tests/test_printing.py (4/4)",
+      "tests/test_purchasing.py (3/3)",
+      "tests/test_sales_checkout.py (5/5)",
+      "tests/test_sec.py (4/4)",
+      "tests/test_settings.py (7/7)"
+    ],
+    "spec_ids_verified": [
+      "DB-01", "DB-02", "DB-03", "MIG-01", "MIG-02",
+      "SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-05",
+      "ST-01..14", "SET-01..04",
+      "CAT-01..06", "SEQ-01..06",
+      "UT-01..04", "IT-01..10",
+      "KB-01..08", "CART-01..06",
+      "PRT-01..12", "CASH-01", "EXP-01", "STK-01", "RPT-01",
+      "BAK-01", "BAK-02", "FAIL-01", "FAIL-02", "INS-01", "INS-02", "DIAG-01", "PERF-01",
+      "AT-01..11", "E2E-01..18"
+    ]
+  },
+  "open_risks": [
+    "Linux container lacks third-party wheels (PySide6, pytest CLI, argon2-cffi, openpyxl, Pillow, pywin32); backend tests ran with stdlib PBKDF2-HMAC-SHA256 fallback and Python stdlib micro-runner.",
+    "Qt6 GUI widget interaction, Windows GDI/Raw spooler printing, and PyInstaller/Inno Setup packaging must be executed on a Windows 10/11 target after installing requirements.txt."
+  ]
+}

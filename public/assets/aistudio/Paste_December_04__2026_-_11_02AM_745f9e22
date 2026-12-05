@@ -1,0 +1,1537 @@
+# BEDSHEET POS v3.3
+# COMPLETE PRODUCTION ENGINEERING, CODE AUDIT, BUG FIXING, UI/UX REDESIGN, UNIVERSAL RECORD EDITING & FULL PRODUCT CATALOGUE
+
+## 1. PROJECT BACKGROUND
+
+I have an existing Windows desktop POS application:
+
+**Arooj Cloth And Bedsheet Parda – Bedsheet POS v3.3**
+
+Technology:
+- Python
+- PySide6
+- SQLite
+- Offline desktop application
+- Windows 10 and Windows 11
+
+The project has already undergone substantial development and debugging.
+
+The application successfully launches on my first laptop after several coding errors were identified and manually corrected.
+
+I am providing the current working project source code.
+
+I want you to improve and complete THIS EXISTING APPLICATION.
+
+I do not want a new application.
+
+I do not want a simplified application.
+
+I do not want a replacement application.
+
+I want the same advanced POS software, with all existing features preserved, but with:
+1. Complete source-code inspection and bug fixing.
+2. Professional UI/UX redesign.
+3. Universal editing and safe record management.
+4. Complete product catalogue with variants and sizes.
+5. Improved usability and workflow.
+6. Complete testing and production-readiness verification.
+
+**Work directly on the existing project and preserve its existing architecture and functionality.**
+
+---
+
+# 2. CRITICAL REQUIREMENT: FIRST AUDIT THE ENTIRE EXISTING PROJECT
+
+Before making changes, inspect the complete source code.
+
+Do not immediately start changing the dashboard or creating new features.
+
+First understand the actual application.
+
+Inspect:
+
+- All Python files.
+- All application modules.
+- UI components.
+- Dialogs.
+- Database models.
+- Database schema.
+- Database migrations.
+- Database relationships.
+- Services.
+- Authentication.
+- SecurityContext implementation.
+- User permissions.
+- Settings.
+- Configuration files.
+- Logging.
+- Error handling.
+- Backup and restore.
+- Printing.
+- Product management.
+- Inventory.
+- Sales and purchases.
+- Reporting.
+- Existing automated tests.
+- Dependencies and requirements.
+- Application startup and shutdown workflows.
+
+Create a complete internal architecture map.
+
+Identify:
+- Which modules depend on other modules.
+- Which services are shared.
+- Which database tables are related.
+- Which UI screens use which services.
+- Which functions are responsible for calculations.
+- Which functions modify financial records.
+- Which operations require permissions.
+- Which operations generate audit records.
+
+Do not modify something before understanding its dependencies.
+
+## 2.1 Create a feature-preservation checklist
+
+Inspect every existing feature and record its current implementation.
+
+The checklist must cover all existing functionality, including features that are not immediately visible on the dashboard.
+
+Use the actual source code as the authority.
+
+Do not assume a feature does not exist just because it is not visible in the UI.
+
+Before completing the project, verify every item against the original implementation.
+
+---
+
+# 3. SPECIFIC PREVIOUSLY DISCOVERED CODING ERRORS
+
+IMPORTANT: This project previously contained multiple coding mistakes that had to be corrected manually.
+
+These errors must be specifically inspected during the code audit.
+
+Do not blindly apply string replacements. Inspect the actual class definitions, types and usages before making corrections.
+
+## 3.1 LoginDialog SecurityContext mismatch
+
+An earlier version contained an incorrect reference:
+
+`login.authenticated_ctx`
+
+The actual available property was:
+
+`login.security_context`
+
+The application entry point had to be corrected to use the actual property.
+
+Inspect:
+- LoginDialog class.
+- Its authentication result.
+- SecurityContext creation.
+- Application startup.
+- MainWindow initialization.
+
+Verify that all components use the same actual authentication context contract.
+
+## 3.2 MainWindow dialog context mismatch
+
+An earlier version contained references such as:
+
+`dlg.authenticated_ctx`
+
+These were corrected to:
+
+`dlg.security_context`
+
+Inspect all dialog references throughout the project.
+
+Make sure every dialog uses the correct property actually implemented by its class.
+
+## 3.3 SecurityContext role_code mismatch
+
+A runtime error previously occurred:
+
+`AttributeError: 'SecurityContext' object has no attribute 'role_code'. Did you mean '.role_codes'?`
+
+The actual SecurityContext implementation provided `role_codes`, not `role_code`.
+
+The error occurred in:
+
+`app/ui/main_window.py`
+
+Specifically, the status bar function:
+
+`_update_status_bar()`
+
+The incorrect field was used in two separate places.
+
+These references were corrected from `role_code` to `role_codes`.
+
+However, simply replacing the field name is not sufficient.
+
+Inspect the actual type and contents of `role_codes`.
+
+The current UI was displaying an ugly internal representation similar to:
+
+`frozenset({'OWNER_ADMIN'})`
+
+This is not acceptable for a professional POS.
+
+Display the role in a clean, readable format.
+
+For example:
+
+`Owner Admin`
+
+or the appropriate human-readable role name.
+
+Do not change the underlying role or permission system.
+
+## 3.4 Exception logging and indentation
+
+During previous debugging, the following logging statement was added to the exception handler in `app/main.py`:
+
+`get_logger(__name__).exception("Fatal Application Error")`
+
+An indentation error occurred during manual insertion.
+
+The indentation was corrected, and the application subsequently launched successfully.
+
+Inspect the final exception-handling implementation.
+
+Ensure:
+- Correct indentation.
+- Correct exception handling.
+- Full traceback logging.
+- No swallowed exceptions.
+- No misleading error messages.
+- Proper application shutdown.
+- No secondary exception that hides the original error.
+
+Preserve the existing sanitizing logger and credential redaction.
+
+## 3.5 Application startup and MainWindow construction
+
+A previous error occurred during:
+
+`MainWindow(app_services, actor_ctx)`
+
+The error originated from:
+
+`_update_status_bar()`
+
+Inspect the entire startup sequence:
+
+1. QApplication initialization.
+2. Application bootstrap.
+3. Database initialization.
+4. Migrations.
+5. Setup wizard.
+6. Login.
+7. SecurityContext creation.
+8. Active-user configuration.
+9. AppServices construction.
+10. MainWindow construction.
+11. Status bar initialization.
+12. Application event loop.
+13. Application shutdown.
+
+Verify that every object passed to MainWindow has the correct type and required attributes.
+
+## 3.6 Previous dependency and Windows DLL issue
+
+A new laptop encountered a separate environment problem involving:
+
+- PySide6 6.8.2
+- Shiboken6 6.8.2
+- Windows DLL loading
+- Microsoft Visual C++ Redistributable
+
+Shiboken6 initially failed to import, even though the package was installed.
+
+After installing the Microsoft Visual C++ Redistributable x64, the following import worked:
+
+`python -c "import shiboken6; print(shiboken6.__version__)"`
+
+Output:
+
+`6.8.2`
+
+This was an environment/deployment issue, not automatically an application source-code bug.
+
+Inspect the project's dependency and installation requirements.
+
+Document any necessary Windows runtime requirements.
+
+Do not arbitrarily downgrade, upgrade or replace working dependencies.
+
+Do not change the PySide6 or Shiboken6 version unless a verified compatibility issue requires it.
+
+---
+
+# 4. COMPLETE CODE AUDIT AND PERMANENT BUG FIXING
+
+Do not limit the audit to the errors listed above.
+
+Inspect the entire codebase for other existing and potential bugs.
+
+Look for:
+
+### A. Python coding errors
+- Incorrect attribute names.
+- Incorrect method names.
+- Missing imports.
+- Circular imports.
+- Undefined variables.
+- Incorrect function arguments.
+- Incorrect return types.
+- Incorrect class references.
+- Incorrect inheritance.
+- Invalid object initialization.
+- Incorrect signal and slot connections.
+- Incorrect callback references.
+- Incorrect indentation.
+- Syntax errors.
+- Runtime exceptions.
+- Incorrect exception handling.
+
+### B. PySide6 and UI errors
+- Incorrect widget initialization.
+- Invalid signal connections.
+- Dialogs that do not open.
+- Dialogs that close unexpectedly.
+- Buttons that do nothing.
+- Incorrect widget references.
+- Incorrect layouts.
+- Broken table refreshes.
+- Incorrect data binding.
+- UI freezes.
+- Incorrect window sizing.
+- Hidden controls.
+- Broken navigation.
+- Dialogs that appear behind other windows.
+- Incorrect keyboard navigation.
+
+### C. Database errors
+- Incorrect SQL queries.
+- Missing columns.
+- Incorrect table relationships.
+- Missing foreign keys.
+- Incorrect transaction handling.
+- Database locking.
+- Data not being saved.
+- Data not being loaded.
+- Incorrect migration ordering.
+- Duplicate records.
+- Incorrect uniqueness checks.
+- Unsafe deletes.
+- Incorrect rollback handling.
+- Incorrect database connection management.
+- Thread-related database errors.
+
+### D. Business logic errors
+- Incorrect cart calculations.
+- Incorrect subtotal.
+- Incorrect discount calculations.
+- Incorrect tax calculations.
+- Incorrect profit calculations.
+- Incorrect inventory deductions.
+- Incorrect stock restoration.
+- Incorrect purchase calculations.
+- Incorrect return calculations.
+- Incorrect customer balance.
+- Incorrect supplier balance.
+- Incorrect cash totals.
+- Incorrect unit conversions.
+- Incorrect meter/gaz conversions.
+- Incorrect product variant selection.
+- Incorrect weighted inventory calculations.
+
+### E. Security and permission errors
+- Incorrect role checks.
+- Unauthorized editing.
+- Unauthorized deletion.
+- Incorrect manager approval.
+- PIN verification failures.
+- SecurityContext mismatches.
+- Missing audit records.
+- Unsafe financial modifications.
+- Password or PIN exposure in logs.
+
+### F. Application stability
+- Application crashes after login.
+- Application crashes after saving.
+- Application crashes after closing dialogs.
+- Application crashes after restarting.
+- Application crashes when data is missing.
+- Application crashes when records are archived.
+- Application crashes when reports are opened.
+- Application crashes during printing.
+- Application crashes during backup or restore.
+
+### Mandatory bug-fixing rules
+
+1. Fix the actual root cause, not just the visible symptom.
+2. Do not hide errors with broad exception handling.
+3. Do not silently ignore failures.
+4. Do not disable a feature to avoid an error.
+5. Do not replace a broken workflow with a dummy implementation.
+6. Do not remove existing business logic.
+7. Do not change financial calculations without understanding their intended behavior.
+8. Add appropriate tests for corrected bugs.
+9. Verify that the correction does not break dependent modules.
+10. Document significant fixes.
+
+When a bug is discovered, follow this process:
+
+**Identify → Reproduce → Trace Root Cause → Fix → Test → Regression Test → Document**
+
+Continue inspecting the remaining project after fixing an error.
+
+Do not stop after fixing only the first few errors.
+
+---
+
+# 5. PRESERVE ALL EXISTING ADVANCED FEATURES
+
+This is a strict requirement.
+
+Preserve all features that already exist in the actual project.
+
+The following list is a preservation checklist, not permission to replace existing implementations.
+
+- Dashboard
+- POS Counter
+- Product Catalogue
+- Product Variants
+- Barcode Management
+- Categories
+- Import and Export
+- Pricing and Promotions
+- Inventory
+- Thaan Rolls
+- Fabric Management
+- Stock and Bundles
+- Stocktake
+- Purchase Orders
+- Goods Receipts
+- Supplier Bills
+- Sales History
+- Sales Returns
+- Purchase Returns
+- Suppliers
+- Customers
+- Customer Khata
+- Quotations
+- Advance Orders
+- Stitching Jobs
+- Delivery and COD
+- Cash Shifts
+- Expenses
+- Reports Hub
+- Printer Management
+- Invoice Printing
+- Backup and Restore
+- User Management
+- Role-Based Permissions
+- Authentication
+- Manager PIN
+- Audit Logs
+- Diagnostics
+- Application Settings
+- Offline Database
+- Existing advanced workflows
+
+Also preserve any other feature found in the source code.
+
+Do not remove a feature because it is difficult to redesign.
+
+Do not replace a complex existing service with a simpler new service.
+
+---
+
+# 6. COMPLETE PROFESSIONAL UI/UX REDESIGN
+
+The existing software works, but its interface looks boring, confusing and outdated.
+
+I want a premium, modern, professional desktop POS interface.
+
+Redesign the entire application, not just the dashboard.
+
+## 6.1 Visual direction
+
+Create a professional commercial POS/ERP appearance.
+
+Use:
+- Modern typography.
+- Attractive colors.
+- Consistent spacing.
+- Clean layouts.
+- Professional icons.
+- Modern buttons.
+- Properly styled cards.
+- Attractive tables.
+- Clear visual hierarchy.
+- Well-organized forms.
+- Properly aligned controls.
+- Useful visual feedback.
+- Readable status indicators.
+
+Avoid:
+- Empty oversized areas.
+- Tiny text.
+- Crowded screens.
+- Unnecessary borders.
+- Old-fashioned desktop appearance.
+- Confusing controls.
+- Inconsistent styling.
+- Excessive decorative elements.
+
+## 6.2 Dashboard
+
+Create a useful, attractive business dashboard.
+
+Use real data for relevant cards:
+
+- Today's Sales.
+- Today's Profit.
+- Total Transactions.
+- Cash in Hand.
+- Customer Outstanding.
+- Supplier Payables.
+- Inventory Value.
+- Low Stock.
+- Pending Orders.
+- Pending Deliveries.
+- Today's Expenses.
+
+Do not invent data or calculations.
+
+Add useful:
+- Sales charts.
+- Purchase summaries.
+- Recent transactions.
+- Low-stock alerts.
+- Pending activities.
+- Quick actions.
+- Date filters.
+
+Dashboard cards should navigate to their related sections where appropriate.
+
+## 6.3 Navigation
+
+Organize all existing modules into clear logical groups.
+
+Suggested groups:
+
+Overview:
+- Dashboard
+
+Sales:
+- POS Counter
+- Sales History
+- Sales Returns
+- Quotations
+- Advance Orders
+- Delivery & COD
+
+Products & Inventory:
+- Products & SKUs
+- Categories
+- Import Catalogue
+- Pricing & Promotions
+- Thaan Rolls
+- Stock & Bundles
+- Stocktake
+
+Purchasing:
+- Purchase Orders
+- Goods Receipts
+- Supplier Bills
+- Purchase Returns
+- Suppliers
+
+Customers:
+- Customers
+- Customer Khata
+
+Operations:
+- Stitching Jobs
+- Cash Shifts
+- Expenses
+
+Analytics:
+- Reports Hub
+
+Preserve every existing module and its functionality.
+
+## 6.4 Redesign every screen
+
+Apply the same design system to:
+
+- Dashboard
+- POS Counter
+- Products & SKUs
+- Categories
+- Import Catalogue
+- Pricing & Promotions
+- Thaan Rolls
+- Stock & Bundles
+- Stocktake
+- Purchase Orders
+- Goods Receipts
+- Supplier Bills
+- Sales History
+- Sales Returns
+- Purchase Returns
+- Suppliers
+- Customers
+- Customer Khata
+- Quotations
+- Advance Orders
+- Stitching Jobs
+- Delivery & COD
+- Cash Shifts
+- Expenses
+- Reports Hub
+- Settings
+- Login
+- Setup Wizard
+- All dialogs and popups
+
+Do not leave some modules with the old interface.
+
+---
+
+# 7. UNIVERSAL EDIT, DELETE, ARCHIVE AND RESTORE
+
+A major problem in the current application is that many records can be created but cannot easily be corrected later.
+
+For example, if I create a category and enter the wrong spelling, I cannot find an easy way to correct it.
+
+This problem must be addressed throughout the application.
+
+## 7.1 Add editing wherever appropriate
+
+Inspect all entities and forms.
+
+Wherever a record is created and logically should be editable, provide an obvious Edit action.
+
+Examples:
+
+Products:
+- Product name.
+- Product code where permitted.
+- Urdu name.
+- Barcode.
+- Description.
+- Category.
+- Attributes.
+- Variants.
+- Sizes.
+- Units.
+- Prices.
+- Cost.
+- Other product settings.
+
+Categories:
+- Category name.
+- Spelling.
+- Description.
+- Parent category.
+- Hierarchy.
+- Status.
+
+Other records:
+- Customer information.
+- Supplier information.
+- Addresses.
+- Contact details.
+- Product attributes.
+- Variant names.
+- Size labels.
+- Units.
+- Brands.
+- Thaan information.
+- Fabric information.
+- Quotations.
+- Advance orders.
+- Stitching job information.
+- Delivery details.
+- Expense descriptions.
+- Other appropriate editable master records.
+
+## 7.2 Editing interface
+
+Use consistent controls:
+
+- Edit.
+- Save Changes.
+- Cancel.
+- Delete or Archive.
+- Restore where applicable.
+
+Where appropriate, support:
+- Double-click to edit.
+- Pencil icon.
+- Context menu.
+- Search and select.
+- Clear validation messages.
+
+Refresh the relevant screen after successful changes.
+
+## 7.3 Safe deletion
+
+Do not permanently delete historical financial or linked records.
+
+Use archive or soft delete where appropriate.
+
+Examples:
+
+- Do not delete products with sales history.
+- Do not delete customers with linked transactions.
+- Do not delete suppliers with purchase history.
+- Do not delete categories containing active products without a safe handling process.
+
+Provide safe options:
+- Move products to another category.
+- Archive category.
+- Cancel.
+
+Always confirm destructive actions.
+
+## 7.4 Audit and permissions
+
+Respect the existing role-based permission system.
+
+Record important changes:
+- Previous value.
+- New value.
+- User.
+- Date and time.
+- Reason, where appropriate.
+
+Protect closed sales and historical financial records.
+
+Use existing revision and reversal workflows wherever available.
+
+---
+
+# 8. COMPLETE PRODUCT CATALOGUE FOR ALL 12 CATEGORY FAMILIES
+
+The existing application already has 12 category families, but the actual products, variants and sizes are missing.
+
+I want a comprehensive product catalogue preloaded into every existing category.
+
+**I will enter prices manually later.**
+
+Do not invent prices or stock quantities.
+
+Existing category families:
+
+1. Bath Linen & Towels
+2. Bedsheet Sets
+3. Blankets & Throws
+4. Comforters & Quilts (Razai)
+5. Curtains & Home Drapes
+6. Cushion & Pillow Inserts
+7. Custom Tailoring Services
+8. Duvet & Quilt Covers
+9. Mattress Protectors & Toppers
+10. Pillow & Cushion Covers
+11. Rugs, Runners & Prayer Mats
+12. Unstitched / Thaan Fabric
+
+## 8.1 Bath Linen & Towels
+
+Include:
+- Bath towels.
+- Hand towels.
+- Face towels.
+- Bath sheets.
+- Towel sets.
+- Bath mats.
+- Other relevant products.
+
+Include appropriate sizes and set variations.
+
+## 8.2 Bedsheet Sets
+
+Include:
+- Single bedsheets.
+- Double bedsheets.
+- Queen bedsheets.
+- King bedsheets.
+- Fitted bedsheets.
+- Flat bedsheets.
+- Printed bedsheets.
+- Plain bedsheets.
+- Cotton bedsheets.
+- Other relevant types.
+
+Include appropriate sizes, pillow covers and set configurations.
+
+## 8.3 Blankets & Throws
+
+Include:
+- Single blankets.
+- Double blankets.
+- King blankets.
+- AC blankets.
+- Winter blankets.
+- Fleece blankets.
+- Mink blankets.
+- Throws.
+- Other common blanket types.
+
+## 8.4 Comforters & Quilts (Razai)
+
+Include:
+- Single razai.
+- Double razai.
+- Queen razai.
+- King razai.
+- Bridal razai sets.
+- Bridal comforter sets.
+- Comforters.
+- Quilts.
+- Winter razai.
+- Lightweight razai.
+- Other relevant products.
+
+## 8.5 Curtains & Home Drapes
+
+Include:
+- Ready-made curtains.
+- Blackout curtains.
+- Sheer curtains.
+- Printed curtains.
+- Plain curtains.
+- Door curtains.
+- Window curtains.
+- Curtain pairs.
+- Curtain panels.
+- Other relevant products.
+
+Support appropriate dimensions, panels and measurements.
+
+## 8.6 Cushion & Pillow Inserts
+
+Include:
+- Cushion filling.
+- Cushion inserts.
+- Sofa cushion inserts.
+- Pillow filling.
+- Pillow inserts.
+- Different shapes and filling types.
+
+Support weight-based inventory and sales where appropriate.
+
+## 8.7 Custom Tailoring Services
+
+Include:
+- Curtain stitching.
+- Sofa cover stitching.
+- Cushion cover stitching.
+- Other relevant stitching services.
+
+Support service-based products and custom measurements.
+
+## 8.8 Duvet & Quilt Covers
+
+Include:
+- Single duvet covers.
+- Double duvet covers.
+- Queen duvet covers.
+- King duvet covers.
+- Duvet cover sets.
+- Quilt covers.
+- Printed covers.
+- Plain covers.
+
+## 8.9 Mattress Protectors & Toppers
+
+Include:
+- Single mattress protectors.
+- Double mattress protectors.
+- Queen mattress protectors.
+- King mattress protectors.
+- Waterproof protectors.
+- Mattress toppers.
+
+## 8.10 Pillow & Cushion Covers
+
+Include:
+- Pillow covers.
+- Cushion covers.
+- Sofa cushion covers.
+- Decorative cushion covers.
+- Printed covers.
+- Plain covers.
+- Other relevant sizes and designs.
+
+## 8.11 Rugs, Runners & Prayer Mats
+
+Include:
+- Area rugs.
+- Floor rugs.
+- Runners.
+- Prayer mats.
+- Janamaz.
+- Other relevant products.
+
+Support dimensions and appropriate units.
+
+## 8.12 Unstitched / Thaan Fabric
+
+This is a particularly important category.
+
+Include:
+
+Ladies:
+- Lawn suits.
+- Cotton suits.
+- Khaddar suits.
+- Linen suits.
+- Cambric suits.
+- Chiffon suits.
+- Other common seasonal fabric types.
+- Unstitched ladies suits.
+
+Gents:
+- Gents unstitched suits.
+- Branded boxed suits.
+- Gents fabric by thaan.
+- Other relevant fabric products.
+
+Support:
+- Meter.
+- Gaz.
+- Thaan.
+- Piece.
+- Box.
+- Suit.
+
+A boxed branded suit and fabric sold from a thaan must have different appropriate inventory workflows.
+
+Do not treat all fabric as simple piece-based inventory.
+
+---
+
+# 9. PRODUCT VARIANTS AND SIZES
+
+Product names alone are not sufficient.
+
+Create appropriate variants for every relevant product.
+
+Examples:
+
+Bedsheets:
+- Single.
+- Double.
+- Queen.
+- King.
+
+Razai:
+- Single.
+- Double.
+- Queen.
+- King.
+- Bridal Set.
+
+Blankets:
+- Single.
+- Double.
+- King.
+- AC Blanket.
+
+Ladies Fabric:
+- Lawn.
+- Cotton.
+- Khaddar.
+- Linen.
+- Cambric.
+- Chiffon.
+
+Gents Fabric:
+- Boxed Suit.
+- Thaan Fabric.
+- Meter.
+- Gaz.
+
+Where relevant, support:
+- Brand.
+- Material.
+- Fabric type.
+- Color.
+- Pattern.
+- Design.
+- Size.
+- Dimensions.
+- Weight.
+- Set configuration.
+- Unit.
+- Packaging.
+- Season.
+
+Use the existing variant architecture.
+
+Do not create duplicate product structures.
+
+## Catalogue pricing rules
+
+- No fabricated retail prices.
+- No fabricated wholesale prices.
+- No fabricated costs.
+- No fabricated stock quantities.
+- No demo prices.
+
+Display unconfigured prices as:
+
+`Price Not Set`
+
+Use a proper unpriced state in the data model.
+
+If the current schema requires a numeric value, implement a safe explicit unpriced indicator.
+
+Never confuse zero price with an unconfigured price.
+
+The POS must not accidentally sell an unpriced product at zero without an authorized price-entry process.
+
+## Catalogue seeding
+
+Use a versioned, idempotent seed mechanism.
+
+It must:
+- Create missing catalogue entries.
+- Avoid duplicates.
+- Preserve existing products.
+- Preserve existing prices.
+- Preserve existing stock.
+- Preserve existing transactions.
+- Avoid overwriting user-entered information.
+- Not create duplicate records after restarting the application.
+
+---
+
+# 10. PRODUCT MANAGEMENT SCREEN
+
+The Products & SKUs screen must be completely redesigned.
+
+Provide:
+
+- Category tree.
+- Product table.
+- Search by product name.
+- Search by code.
+- Barcode search.
+- English and Urdu search where supported.
+- Category filter.
+- Type filter.
+- Variant filter.
+- Archived filter.
+
+Useful table fields:
+
+- Product code.
+- Product name.
+- Variant.
+- Size.
+- Category.
+- Unit.
+- Retail price status.
+- Wholesale price status.
+- Cost status.
+- Stock status.
+
+Buttons:
+
+- Add Product.
+- Edit Product.
+- Add Variant.
+- Edit Variant.
+- Manage Barcodes.
+- Archive.
+- Restore.
+- Import.
+- Export.
+
+Product creation should be organized into:
+
+1. Basic Information.
+2. Category.
+3. Attributes.
+4. Variants and Sizes.
+5. Units and Measurements.
+6. Pricing.
+7. Barcode.
+8. Inventory Settings.
+9. Additional Information.
+
+Show only relevant fields based on product type.
+
+For example, a thaan fabric product requires different fields from a ready-made bedsheet.
+
+---
+
+# 11. POS WORKFLOW AND BUSINESS LOGIC VERIFICATION
+
+Do not let UI redesign break the actual checkout workflow.
+
+Inspect and test:
+
+- Product selection.
+- Variant selection.
+- Quantity changes.
+- Plus/minus controls.
+- Real-time cart calculations.
+- Price editing.
+- Discounts.
+- Manager PIN approval.
+- Customer selection.
+- Payment methods.
+- Cash received.
+- Change calculation.
+- Partial payments.
+- Customer credit.
+- Invoice generation.
+- Invoice printing.
+- Stock deduction.
+- Returns.
+- Refunds.
+
+All totals must update correctly in real time.
+
+Verify rounding, decimal quantities and unit conversions.
+
+Preserve existing financial rules.
+
+---
+
+# 12. PRINTING AND INVOICES
+
+Preserve existing printer functionality.
+
+Do not restrict the application to one printer type.
+
+Support the existing printer configuration architecture and verify compatibility with:
+
+- 58mm thermal printers.
+- 80mm thermal printers.
+- A4 printers.
+- Other supported paper sizes.
+
+Invoice and report layouts should adapt to the selected printer and paper configuration.
+
+Verify:
+- Logo.
+- Logo size.
+- Logo position.
+- Shop information.
+- Invoice number.
+- Date and time.
+- Product descriptions.
+- Variants.
+- Quantities.
+- Prices.
+- Discounts.
+- Totals.
+- Payment details.
+- Customer information.
+
+Preserve invoice correction and audit workflows.
+
+---
+
+# 13. SETTINGS AND CUSTOMIZATION
+
+Preserve all existing settings.
+
+Organize them professionally.
+
+Where appropriate, support:
+- Theme.
+- Font size.
+- Table density.
+- Navigation appearance.
+- Dashboard cards.
+- Product display preferences.
+- Confirmation dialogs.
+- Edit permissions.
+- Archive permissions.
+- Printing preferences.
+
+Settings must persist after restarting the application.
+
+Do not expose settings that have no working implementation.
+
+---
+
+# 14. DATABASE SAFETY AND MIGRATIONS
+
+This application contains business data.
+
+Database safety is mandatory.
+
+Before changing the schema:
+
+1. Inspect the current schema.
+2. Inspect all relationships.
+3. Inspect current migration history.
+4. Identify possible compatibility problems.
+5. Create a backup strategy.
+6. Write safe versioned migrations.
+7. Test migrations on a copy of the database.
+8. Verify rollback or recovery safeguards where practical.
+
+Never:
+- Reset the existing database.
+- Drop existing tables without necessity.
+- Delete existing records.
+- Overwrite existing user-entered prices.
+- Reset inventory.
+- Destroy transaction history.
+- Create duplicate migrations.
+- Bypass database constraints.
+
+Preserve existing data and backup compatibility.
+
+---
+
+# 15. PERFORMANCE AND STABILITY
+
+The application must remain responsive on normal Windows laptops.
+
+Verify:
+- Large product lists.
+- Search performance.
+- Table rendering.
+- Database query performance.
+- Multiple dialogs.
+- Repeated navigation.
+- Backup operations.
+- Report generation.
+- Printing.
+- Application shutdown.
+
+Avoid blocking the UI during long operations.
+
+Use proper database transaction management.
+
+Use existing thread-safe database practices.
+
+Avoid memory leaks and repeated unnecessary object creation.
+
+---
+
+# 16. COMPLETE AUTOMATED AND MANUAL TESTING
+
+Do not consider the project complete simply because it opens.
+
+Create and run appropriate tests.
+
+## A. Static code checks
+
+Run suitable checks for:
+- Python syntax.
+- Import errors.
+- Undefined names.
+- Incorrect references.
+- Missing modules.
+- Type mismatches where detectable.
+- Dependency consistency.
+- Duplicate or obsolete code where relevant.
+
+## B. Unit tests
+
+Test:
+- Calculations.
+- Pricing.
+- Discounts.
+- Tax.
+- Units.
+- Fabric conversions.
+- Stock calculations.
+- Permissions.
+- Database operations.
+- Validation.
+- SecurityContext handling.
+
+## C. Integration tests
+
+Test:
+- Login to dashboard.
+- Dashboard to modules.
+- Product creation to inventory.
+- Product to POS.
+- POS to invoice.
+- Sales to inventory deduction.
+- Returns to inventory restoration.
+- Purchases to stock.
+- Customers to Khata.
+- Suppliers to payables.
+- Cash shifts to reports.
+- Backup and restore.
+
+## D. Persistence tests
+
+For every important new or edited record:
+
+1. Create or edit the record.
+2. Save it.
+3. Close the application.
+4. Restart the application.
+5. Verify that the record remains correct.
+
+Test categories, products, variants, customers, suppliers and settings.
+
+## E. Regression tests
+
+Verify that existing functionality remains intact.
+
+Do not remove an existing test simply because it fails after your changes.
+
+Investigate the failure and fix the underlying problem.
+
+If an existing test is outdated, document why and replace it with a correct test.
+
+---
+
+# 17. STEP-BY-STEP IMPLEMENTATION WORKFLOW
+
+This is a mandatory working method.
+
+Do not attempt to change the entire application in one uncontrolled operation.
+
+Work in the following phases.
+
+## PHASE 1 – Full project inspection
+
+- Inspect all source files.
+- Inspect database schema.
+- Map application architecture.
+- Identify all existing modules.
+- Identify known previous errors.
+- Identify other bugs.
+- Identify dependencies.
+- Create a feature-preservation checklist.
+- Create a proposed change plan.
+
+Deliver a concise inspection report.
+
+Do not stop after writing the report. Continue with implementation.
+
+## PHASE 2 – Critical code error corrections
+
+- Fix verified attribute mismatches.
+- Fix incorrect method references.
+- Fix incorrect object properties.
+- Fix imports.
+- Fix exception handling.
+- Fix startup and shutdown issues.
+- Fix database problems.
+- Fix other verified bugs.
+
+Run tests after each group of corrections.
+
+Preserve all features.
+
+## PHASE 3 – Establish the new design system
+
+Create reusable components for:
+- Buttons.
+- Cards.
+- Tables.
+- Dialogs.
+- Inputs.
+- Search bars.
+- Navigation.
+- Status labels.
+- Form sections.
+
+Apply consistent typography, spacing, colors and interaction patterns.
+
+## PHASE 4 – Complete UI redesign
+
+Redesign the dashboard and all modules.
+
+Verify that every old action still works.
+
+## PHASE 5 – Universal record management
+
+Implement:
+- Edit.
+- Save.
+- Cancel.
+- Archive.
+- Restore.
+- Safe delete.
+- Confirmation.
+- Validation.
+- Audit logging.
+- Permission checks.
+
+## PHASE 6 – Full product catalogue
+
+Create all relevant products and variants in all 12 existing category families.
+
+Keep prices and stock quantities unconfigured.
+
+Verify that catalogue seeding is safe and idempotent.
+
+## PHASE 7 – Integration and database verification
+
+Test all new and existing workflows.
+
+Verify persistence and database integrity.
+
+## PHASE 8 – Complete regression testing
+
+Run automated tests and practical application tests.
+
+Fix all discovered regressions.
+
+## PHASE 9 – Windows deployment readiness
+
+Verify:
+- Python version compatibility.
+- 64-bit Windows compatibility.
+- Dependency versions.
+- PySide6 and Shiboken6 compatibility.
+- Required Microsoft Visual C++ runtime.
+- SQLite operation.
+- Application data paths.
+- Backup paths.
+- Logging paths.
+- Offline startup.
+- Fresh installation.
+- Existing installation data safety.
+
+Document required runtime components.
+
+Do not modify dependencies without a verified reason.
+
+## PHASE 10 – Final delivery
+
+Provide:
+- Complete updated source project.
+- All updated modules.
+- Database migrations.
+- Catalogue seed files.
+- Updated tests.
+- Updated requirements if necessary.
+- Documentation.
+- Testing report.
+- Changed file list.
+- Preserved feature list.
+- Remaining known limitations.
+- Windows installation instructions.
+
+---
+
+# 18. IMPORTANT RULES FOR AI STUDIO WHILE WORKING
+
+Follow these rules throughout the project:
+
+1. Always work on the uploaded existing project.
+2. Never replace the entire application with a fresh implementation.
+3. Never remove an existing feature to simplify the work.
+4. Never use mock data as real business data.
+5. Never fabricate product prices or stock.
+6. Never silently suppress exceptions.
+7. Never change database structures without safe migrations.
+8. Never break authentication or role permissions.
+9. Never change financial calculations without verifying the existing business rules.
+10. Never leave non-functional buttons.
+11. Never leave placeholder screens.
+12. Never stop at visual mockups.
+13. Never stop after fixing only the known errors.
+14. Continue inspecting and testing the remaining code.
+15. Maintain complete compatibility with the existing offline desktop architecture.
+
+If a task cannot be completed safely, explain the technical reason and preserve the original working behavior.
+
+If you discover a conflict between a new requirement and an existing feature, identify the conflict and find a safe solution rather than silently removing the existing feature.
+
+---
+
+# 19. STEP-BY-STEP PROGRESS REPORTING
+
+I want you to work continuously and systematically.
+
+After each phase:
+
+1. Report what you inspected.
+2. Report what you changed.
+3. Report which files were modified.
+4. Report which errors were corrected.
+5. Report which tests were executed.
+6. Report any remaining failures.
+7. Continue to the next phase.
+
+Do not repeatedly ask for permission to continue with the next phase.
+
+Do not stop after producing a plan.
+
+Do not claim that something is fixed unless you have actually implemented and verified it.
+
+If the AI Studio context or token limit becomes a problem:
+
+- Save the current implementation.
+- Create a detailed progress report.
+- List completed phases.
+- List remaining phases.
+- List changed files.
+- List unresolved errors.
+- Provide the exact next steps.
+- Do not discard completed work.
+
+If a new conversation is required, use the progress report to continue from the exact previous point.
+
+---
+
+# 20. FINAL ACCEPTANCE CONDITIONS
+
+The project will only be considered complete when:
+
+- All previously working features remain available.
+- All existing major workflows have been regression-tested.
+- Known SecurityContext errors are permanently resolved.
+- No known incorrect object references remain.
+- Application startup works.
+- Login works.
+- MainWindow opens without errors.
+- Role display is readable.
+- All modules have the redesigned interface.
+- Edit functionality works wherever appropriate.
+- Safe archive and restore functionality works.
+- Historical financial records remain protected.
+- All 12 product categories have actual products.
+- Appropriate product variants and sizes exist.
+- No fake prices are assigned.
+- No fake stock quantities are assigned.
+- Product catalogue seeding does not create duplicates.
+- Database data persists after restarting.
+- Backup and restore work.
+- Printing works with supported printer configurations.
+- The application works offline.
+- The source code passes the available tests.
+- Windows installation requirements are documented.
+
+## FINAL PRIORITY
+
+The final application must retain the complete functionality of the existing Bedsheet POS v3.3 while becoming:
+
+1. Technically stable.
+2. Free of verified coding errors.
+3. Visually professional.
+4. Easy to understand.
+5. Easy to operate.
+6. Easy to maintain.
+7. Fully populated with a practical product catalogue.
+8. Safe for real shop operations.
+9. Ready for future Windows EXE packaging.
+
+**Do not sacrifice existing functionality for design improvements. Do not sacrifice database safety for convenience. Do not sacrifice testing for speed.**
+
+Start with PHASE 1 and continue systematically until the final deliverable is complete.
