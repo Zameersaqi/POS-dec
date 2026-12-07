@@ -2,11 +2,16 @@
 from __future__ import annotations
 
 import sys
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+_project_root = str(Path(__file__).resolve().parents[1])
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+
 from app import APP_VERSION
-from app.config.errors import BackupError, MigrationError
+from app.config.errors import BackupError, BedsheetPOSError, MigrationError
 from app.config.logger import configure_logging, get_logger
 from app.config.paths import AppPaths, resolve_app_paths
 from app.config.workstation import WorkstationIdentity, load_or_create_workstation_identity
@@ -67,6 +72,7 @@ def bootstrap_application(override_root: Path | str | None = None) -> HeadlessCo
 
     workstation = load_or_create_workstation_identity(paths.workstation_file)
     auth_service = AuthService(db)
+    auth_service.ensure_default_admin()
     settings_service = SettingsService(db, auth_service, workstation, paths=paths)
     settings_service.initialize_workstation()
 
@@ -129,40 +135,55 @@ def bootstrap_application(override_root: Path | str | None = None) -> HeadlessCo
 
 
 def main(argv: list[str] | None = None) -> int:
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import QApplication
 
     from app.ui.error_dialog import show_error_dialog
     from app.ui.login_dialog import LoginDialog
     from app.ui.main_window import AppServices, MainWindow
     from app.ui.setup_wizard import SetupWizardDialog
 
+    logger = get_logger(__name__)
     qt_app = QApplication(argv if argv is not None else sys.argv)
     qt_app.setApplicationName("Bedsheet POS")
     qt_app.setApplicationVersion(APP_VERSION)
 
-    try:
-        c = bootstrap_application()
-    except (MigrationError, BackupError, Exception) as exc:  # noqa: BLE001
-        QMessageBox.critical(None, "Startup Error", str(exc))
-        return 1
+    from app.ui.theme import apply_forced_light_theme, build_application_stylesheet
+    apply_forced_light_theme(qt_app)
+    if hasattr(qt_app, "setStyleSheet"):
+        qt_app.setStyleSheet(build_application_stylesheet())
 
+    c: HeadlessContainer | None = None
     try:
+        try:
+            c = bootstrap_application()
+        except (MigrationError, BackupError, BedsheetPOSError, Exception) as exc:  # noqa: BLE001
+            corr_id = exc.correlation_id if isinstance(exc, BedsheetPOSError) else f"BOOT-{uuid.uuid4().hex[:8].upper()}"
+            logger.exception(
+                "Startup Error [ref=%s]",
+                corr_id,
+                exc_info=(type(exc), exc, exc.__traceback__),
+                extra={"correlation_id": corr_id},
+            )
+            show_error_dialog(None, exc, title="Startup Error")
+            return 1
+
         setup_done = bool(c.settings_service.get("shop.setup_completed"))
         actor_ctx: SecurityContext | None = None
 
         if not setup_done:
             wiz = SetupWizardDialog(c.settings_service)
             if wiz.exec() != SetupWizardDialog.DialogCode.Accepted or wiz.owner_ctx is None:
-                c.shutdown()
                 return 0
             actor_ctx = wiz.owner_ctx
         else:
             max_fails = int(c.settings_service.get("sec.max_failed_logins"))
             login = LoginDialog(c.auth_service, max_failed_logins=max_fails)
-            if login.exec() != LoginDialog.DialogCode.Accepted or login.authenticated_ctx is None:
-                c.shutdown()
+            if login.exec() != LoginDialog.DialogCode.Accepted or login.security_context is None:
                 return 0
-            actor_ctx = login.authenticated_ctx
+            actor_ctx = login.security_context
+
+        if actor_ctx is None:
+            return 0
 
         c.settings_service.set_active_user(actor_ctx.user_id)
         app_services = AppServices(
@@ -187,13 +208,23 @@ def main(argv: list[str] | None = None) -> int:
         )
         win = MainWindow(app_services, actor_ctx)
         win.show()
-        rc = qt_app.exec()
-        c.shutdown()
-        return rc
+        return int(qt_app.exec())
     except Exception as exc:  # noqa: BLE001
+        corr_id = exc.correlation_id if isinstance(exc, BedsheetPOSError) else f"FATAL-{uuid.uuid4().hex[:8].upper()}"
+        logger.exception(
+            "Fatal Application Error [ref=%s]",
+            corr_id,
+            exc_info=(type(exc), exc, exc.__traceback__),
+            extra={"correlation_id": corr_id},
+        )
         show_error_dialog(None, exc, title="Fatal Application Error")
-        c.shutdown()
         return 1
+    finally:
+        if c is not None:
+            try:
+                c.shutdown()
+            except Exception:  # noqa: BLE001
+                logger.exception("Error during application shutdown", extra={"correlation_id": "-"})
 
 
 if __name__ == "__main__":

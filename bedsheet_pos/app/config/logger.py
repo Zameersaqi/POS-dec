@@ -10,7 +10,8 @@ from app.config.paths import AppPaths
 
 _REDACT_PATTERNS = [
     re.compile(r"(password_hash|pin_hash|password|pin)\s*[=:]\s*([^\s,;]+)", re.IGNORECASE),
-    re.compile(r"(\$argon2id\$[^\s,;]+)", re.IGNORECASE),
+    re.compile(r"(\$argon2(?:id|i|d)?\$[^\s,;]+)", re.IGNORECASE),
+    re.compile(r"(\$pbkdf2-sha256\$[^\s,;]+)", re.IGNORECASE),
 ]
 
 
@@ -33,7 +34,7 @@ def configure_logging(
     retention_files: int = 5,
     max_bytes: int = 2 * 1024 * 1024,
 ) -> logging.Logger:
-    """Initialize rotating logger in %LOCALAPPDATA%\\BedsheetPOS\\logs\\."""
+    """Initialize rotating logger in %LOCALAPPDATA%\\BedsheetPOS\\logs\\ for both 'bedsheet_pos' and 'app.*'."""
     if isinstance(paths, Path):
         logs_dir = paths
         logs_dir.mkdir(parents=True, exist_ok=True)
@@ -42,18 +43,20 @@ def configure_logging(
         logs_dir = paths.logs_dir
     log_file: Path = logs_dir / "bedsheet_pos.log"
 
-    logger = logging.getLogger("bedsheet_pos")
     numeric_level = getattr(logging, level.upper(), logging.INFO)
-    logger.setLevel(numeric_level)
-
-    for handler in list(logger.handlers):
-        logger.removeHandler(handler)
-        handler.close()
-
     formatter = SanitizingFormatter(
         fmt="%(asctime)s [%(levelname)s] [corr=%(correlation_id)s] %(name)s: %(message)s",
         datefmt="%Y-%m-%dT%H:%M:%S",
     )
+
+    root_app_logger = logging.getLogger("app")
+    main_logger = logging.getLogger("bedsheet_pos")
+
+    # Close and remove old handlers across both logger hierarchies cleanly
+    for target in (main_logger, root_app_logger):
+        for handler in list(target.handlers):
+            target.removeHandler(handler)
+            handler.close()
 
     file_handler = RotatingFileHandler(
         filename=str(log_file),
@@ -63,9 +66,13 @@ def configure_logging(
     )
     file_handler.setLevel(numeric_level)
     file_handler.setFormatter(formatter)
-    logger.addHandler(file_handler)
-    logger.propagate = False
-    return logger
+
+    for target in (main_logger, root_app_logger):
+        target.setLevel(numeric_level)
+        target.addHandler(file_handler)
+        target.propagate = False
+
+    return main_logger
 
 
 def get_logger(name: str = "bedsheet_pos") -> logging.Logger:

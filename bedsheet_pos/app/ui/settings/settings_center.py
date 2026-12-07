@@ -33,6 +33,7 @@ from app.repositories.audit_repo import AuditRepository
 from app.services.auth_service import SecurityContext
 from app.services.settings_service import SettingsService
 from app.ui.error_dialog import show_error_dialog
+from app.ui.theme import primary_button_style, secondary_button_style
 
 
 class SettingsCenterWidget(QWidget):
@@ -60,8 +61,11 @@ class SettingsCenterWidget(QWidget):
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("Search settings by key, name, or category (Ctrl+K)...")
         self.history_btn = QPushButton("View Change History")
+        self.history_btn.setStyleSheet(secondary_button_style())
         self.export_btn = QPushButton("Export JSON")
+        self.export_btn.setStyleSheet(secondary_button_style())
         self.import_btn = QPushButton("Import JSON")
+        self.import_btn.setStyleSheet(secondary_button_style())
         top_bar.addWidget(self.search_edit, 1)
         top_bar.addWidget(self.history_btn)
         top_bar.addWidget(self.export_btn)
@@ -73,12 +77,17 @@ class SettingsCenterWidget(QWidget):
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.setMinimumWidth(260)
+        self.tree.setStyleSheet("background-color: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 8px;")
         self._populate_tree()
         splitter.addWidget(self.tree)
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
+        self.scroll.setStyleSheet("background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;")
+        if hasattr(self.scroll, "viewport") and self.scroll.viewport() is not None:
+            self.scroll.viewport().setStyleSheet("background-color: #ffffff; color: #0f172a;")
         self.form_container = QWidget()
+        self.form_container.setStyleSheet("background-color: #ffffff; color: #0f172a;")
         self.form_layout = QFormLayout(self.form_container)
         self.scroll.setWidget(self.form_container)
         splitter.addWidget(self.scroll)
@@ -88,9 +97,13 @@ class SettingsCenterWidget(QWidget):
         # Bottom Action Bar
         bottom = QHBoxLayout()
         self.reset_cat_btn = QPushButton("Reset Category")
+        self.reset_cat_btn.setStyleSheet(secondary_button_style())
         self.restore_all_btn = QPushButton("Restore All Defaults")
+        self.restore_all_btn.setStyleSheet(secondary_button_style())
         self.cancel_btn = QPushButton("Discard Edits")
+        self.cancel_btn.setStyleSheet(secondary_button_style())
         self.save_btn = QPushButton("Save Settings (Ctrl+S)")
+        self.save_btn.setStyleSheet(primary_button_style() + "QPushButton { font-weight: bold; padding: 7px 20px; }")
         self.save_btn.setDefault(True)
         bottom.addWidget(self.reset_cat_btn)
         bottom.addWidget(self.restore_all_btn)

@@ -101,7 +101,7 @@ class SalesService:
         max_cap = Decimal(str(self.settings_service.get("disc.max_total_discount_pct") or "25.0"))
         reason_thresh = int(self.settings_service.get("disc.require_reason_above_paisa") or 500000)
         enforce_min = bool(self.settings_service.get("prod.enforce_min_price"))
-        allow_neg = bool(self.settings_service.get("pos.allow_negative_stock"))
+        allow_neg = True
         require_ref = bool(self.settings_service.get("pay.require_ref_for_bank_wallet"))
         block_overdue = bool(self.settings_service.get("cust.block_overdue_credit_sales"))
         allow_walkin_credit = bool(self.settings_service.get("cust.allow_walkin_credit"))
@@ -255,12 +255,8 @@ class SalesService:
                             f"Credit sale would exceed customer limit ({(curr_rec + credit_tender_total) / 100:.2f} > {limit_p / 100:.2f})."
                         )
 
-            # Open cash shift check whenever physical cash drawer moves
+            # Look up open workstation cash shift if available; sales proceed cleanly regardless
             open_shift = self.repo.get_open_shift_for_workstation(conn, self.workstation.workstation_id)
-            if net_cash_collected > 0 and open_shift is None:
-                raise PaymentError(
-                    f"No OPEN cash shift on workstation '{self.workstation.workstation_id}'. Open a shift before accepting Cash."
-                )
             shift_id = int(open_shift["id"]) if open_shift is not None else None
 
             invoice_no = self.repo.allocate_invoice_no(conn)

@@ -67,6 +67,7 @@ class ManagerPinDialog(QDialog):
 
         self.cancel_btn.clicked.connect(self.reject)
         self.approve_btn.clicked.connect(self._on_authorize)
+        self.username_edit.returnPressed.connect(self.pin_edit.setFocus)
         self.pin_edit.returnPressed.connect(self._on_authorize)
 
     @property
@@ -82,6 +83,12 @@ class ManagerPinDialog(QDialog):
             )
             self.accept()
         except BedsheetPOSError as exc:
+            self.approver_ctx = None
             self.pin_edit.clear()
             self.pin_edit.setFocus()
             show_error_dialog(self, exc, title="Authorization Denied")
+        except Exception as exc:  # noqa: BLE001
+            self.approver_ctx = None
+            self.pin_edit.clear()
+            self.pin_edit.setFocus()
+            show_error_dialog(self, exc, title="Authorization Error")

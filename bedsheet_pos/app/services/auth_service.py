@@ -352,6 +352,67 @@ class AuthService:
             )
             return user_id
 
+    def ensure_default_admin(
+        self,
+        username: str = "admin",
+        password: str = "admin123",
+        pin: str = "1234",
+        full_name: str = "Administrator",
+    ) -> int:
+        """Ensure an active default OWNER_ADMIN exists (e.g. admin/admin123/pin 1234)."""
+        clean_user = username.strip()
+        pw_hash = hash_secret(password)
+        pin_hash = hash_secret(pin) if pin else None
+        with self.db.transaction(immediate=True) as conn:
+            admin_role = conn.execute("SELECT id FROM roles WHERE code = 'OWNER_ADMIN';").fetchone()
+            if admin_role is None:
+                raise ValidationError("System role 'OWNER_ADMIN' is missing from database.")
+            admin_role_id = int(admin_role["id"])
+
+            row = conn.execute(
+                "SELECT id, is_active FROM users WHERE lower(username) = lower(?);",
+                (clean_user,),
+            ).fetchone()
+
+            if row is None:
+                cur = conn.execute(
+                    """
+                    INSERT INTO users (username, full_name, password_hash, pin_hash, is_active)
+                    VALUES (?, ?, ?, ?, 1);
+                    """,
+                    (clean_user, full_name.strip(), pw_hash, pin_hash),
+                )
+                user_id = int(cur.lastrowid)
+                conn.execute(
+                    "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?);",
+                    (user_id, admin_role_id),
+                )
+                self.audit_repo.record_audit(
+                    conn,
+                    actor_id=user_id,
+                    entity="users",
+                    entity_id=user_id,
+                    action="USER_CREATED",
+                    after={"username": clean_user, "roles": ["OWNER_ADMIN"], "bootstrap": True},
+                )
+                return user_id
+            else:
+                user_id = int(row["id"])
+                conn.execute(
+                    "UPDATE users SET is_active = 1 WHERE id = ?;",
+                    (user_id,),
+                )
+                has_role = conn.execute(
+                    "SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?;",
+                    (user_id, admin_role_id),
+                ).fetchone()
+                if not has_role:
+                    conn.execute(
+                        "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?);",
+                        (user_id, admin_role_id),
+                    )
+                return user_id
+
     def _count_other_active_admins(self, conn: sqlite3.Connection, exclude_user_id: int) -> int:
         row = conn.execute(
             """

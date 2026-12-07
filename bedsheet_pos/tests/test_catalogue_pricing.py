@@ -377,3 +377,74 @@ def test_seq_06_it_09_e2e_15_18_two_phase_import_and_atomic_rollback(tmp_path: P
     assert raw_bytes.startswith(b"\xef\xbb\xbf")  # UTF-8 BOM
     assert "کلاسک پھولدار سیٹ" in raw_bytes.decode("utf-8-sig")
     db.close_thread_connection()
+
+
+def test_cat_360_reorder_duplicate_attributes_barcodes_and_safe_delete(tmp_path: Path) -> None:
+    """Verify persisted sort_order, attribute matrix edit, barcode primary/remove, duplicate, and safe delete vs archive."""
+    _, db, _, _, prod, _, owner_ctx = _bootstrap_catalogue(tmp_path)
+    cat_sheet = _category_id(prod, "Cotton Printed", "Bedsheet Sets")
+
+    p1, v1, _ = prod.create_product_with_variant(
+        owner_ctx,
+        category_id=cat_sheet,
+        name_en="Alpha Zero-History Draft",
+        attributes={"SIZE": "Queen", "COLOR": "White"},
+        retail_price_paisa=0,
+        wholesale_price_paisa=0,
+        min_price_paisa=0,
+    )
+    p2, v2, sku2 = prod.create_product_with_variant(
+        owner_ctx,
+        category_id=cat_sheet,
+        name_en="Zebra Percale Master",
+        attributes={"SIZE": "King", "COLOR": "Navy"},
+        retail_price_paisa=pkr_to_paisa("4500"),
+        wholesale_price_paisa=pkr_to_paisa("3800"),
+        min_price_paisa=pkr_to_paisa("3200"),
+    )
+    prod.create_variant(
+        owner_ctx,
+        product_id=p2,
+        attributes={"SIZE": "Single", "COLOR": "Navy"},
+        retail_price_paisa=pkr_to_paisa("2500"),
+    )
+
+    # Attribute edit + sibling duplicate signature guard
+    new_sig = prod.update_variant_attributes(
+        owner_ctx,
+        variant_id=v2,
+        attributes={"SIZE": "King", "COLOR": "Maroon", "THREAD_COUNT": "300 TC"},
+    )
+    assert "COLOR=Maroon" in new_sig
+    assert prod.get_variant_attributes(owner_ctx, v2)["THREAD_COUNT"] == "300 TC"
+    with pytest.raises(DuplicateCodeError):
+        prod.update_variant_attributes(owner_ctx, variant_id=v2, attributes={"SIZE": "Single", "COLOR": "Navy"})
+
+    # Barcode primary switch + alias removal
+    bc_id = prod.add_barcode_alias(owner_ctx, variant_id=v2, barcode="8964000999888")
+    prod.set_primary_barcode(owner_ctx, variant_id=v2, barcode_id=bc_id)
+    assert prod.list_variant_barcodes(owner_ctx, v2)[0]["id"] == bc_id
+    prod.remove_barcode_alias(owner_ctx, variant_id=v2, barcode_id=bc_id)
+    assert len(prod.list_variant_barcodes(owner_ctx, v2)) == 1
+
+    # Persisted product sort_order overrides alphabetical ordering
+    prod.reorder_products(owner_ctx, ordered_product_ids=[p2, p1])
+    listed = prod.search_variants(owner_ctx)
+    assert listed[0]["product_id"] == p2
+    assert listed[-1]["product_id"] == p1
+
+    # Duplicate product creates fresh SKUs and 0 stock
+    _, dup_vars = prod.duplicate_product(owner_ctx, source_product_id=p2, new_name_en="Zebra Percale Deluxe")
+    assert len(dup_vars) == 2
+    assert all(sku != sku2 for _, sku in dup_vars)
+
+    # Safe delete removes zero-history draft permanently while archiving price-history-backed SKU
+    assert prod.inspect_variant_deletion(owner_ctx, variant_id=v1) == {}
+    res_del = prod.safe_delete_or_archive_variant(owner_ctx, variant_id=v1, allow_archive_fallback=False)
+    assert res_del["outcome"] == "DELETED" and res_del["product_deleted"] is True
+
+    assert "price_history" in prod.inspect_variant_deletion(owner_ctx, variant_id=v2)
+    res_arch = prod.safe_delete_or_archive_variant(owner_ctx, variant_id=v2, allow_archive_fallback=True)
+    assert res_arch["outcome"] == "ARCHIVED"
+    db.close_thread_connection()
+

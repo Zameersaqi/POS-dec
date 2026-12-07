@@ -48,9 +48,82 @@ class ProductService:
         return row
 
     # --- Taxonomy Lookups & Category CRUD ---
-    def list_categories(self, *, active_only: bool = True) -> list[dict[str, Any]]:
+    def list_categories(self, ctx: Any = None, *, active_only: bool = True) -> list[dict[str, Any]]:
         with self.db.read_only() as conn:
             return self.repo.list_categories(conn, active_only=active_only)
+
+    def get_or_create_quick_item(
+        self,
+        ctx: SecurityContext,
+        *,
+        name: str = "Quick Custom Item",
+        price_paisa: int = 0,
+        unit_code: str = "PCS",
+    ) -> dict[str, Any]:
+        """Fast creation or retrieval of uncataloged/custom retail item for 2-second counter checkout."""
+        self.auth_service.require_permission(ctx, "pos.create_sale")
+        clean_name = name.strip() or "Quick Custom Item"
+        seq_start = int(self.settings_service.get("prod.code_sequence_start") or 1001)
+        default_tax_id = int(self.settings_service.get("tax.default_profile_id") or 1)
+
+        with self.db.transaction(immediate=True) as conn:
+            unit = self.repo.get_unit_by_code(conn, unit_code) or self.repo.get_unit_by_code(conn, "PCS")
+            if unit is None:
+                unit_row = conn.execute("SELECT * FROM units ORDER BY id ASC LIMIT 1;").fetchone()
+                unit = dict(unit_row) if unit_row else {"id": 1, "code": "PCS"}
+            unit_id = int(unit["id"])
+
+            found = conn.execute(
+                """
+                SELECT v.id
+                FROM variants v
+                JOIN products p ON p.id = v.product_id
+                WHERE v.is_active = 1
+                  AND p.is_active = 1
+                  AND lower(p.name_en) = lower(?)
+                  AND p.base_unit_id = ?
+                LIMIT 1;
+                """,
+                (clean_name, unit_id),
+            ).fetchone()
+            if found is not None:
+                row = self.repo.get_variant(conn, int(found["id"]))
+                if row is not None:
+                    row["retail_price_paisa"] = int(price_paisa)
+                    row["wholesale_price_paisa"] = int(price_paisa)
+                    return row
+
+            cat = conn.execute("SELECT id FROM categories WHERE is_active = 1 ORDER BY id ASC LIMIT 1;").fetchone()
+            cat_id = int(cat["id"]) if cat is not None else 1
+
+            prod_id = self.repo.create_product(
+                conn,
+                category_id=cat_id,
+                brand_id=None,
+                name_en=clean_name,
+                name_urdu="کسٹم آئٹم",
+                short_name=clean_name[:24],
+                item_type="STANDARD",
+                base_unit_id=unit_id,
+                tax_profile_id=default_tax_id,
+                track_stock=0,
+                enforce_min_price=0,
+            )
+            sku = self.repo.allocate_next_product_code(conn, fallback_start=seq_start)
+            var_id = self.repo.create_variant(
+                conn,
+                product_id=prod_id,
+                sku=sku,
+                attribute_signature="",
+                retail_price_paisa=int(price_paisa),
+                wholesale_price_paisa=int(price_paisa),
+                min_price_paisa=0,
+                wac_cost_paisa=0,
+                reorder_level_milli=0,
+            )
+            row = self.repo.get_variant(conn, var_id)
+            assert row is not None
+            return row
 
     def create_category(
         self,
@@ -513,6 +586,214 @@ class ProductService:
             )
             return bc_id
 
+    def get_variant_attributes(self, ctx: SecurityContext, variant_id: int) -> dict[str, str]:
+        self.auth_service.require_permission(ctx, "products.view")
+        with self.db.read_only() as conn:
+            self.repo.ensure_require_variant(conn, variant_id)
+            return self.repo.get_variant_attributes_map(conn, variant_id)
+
+    def update_variant_attributes(
+        self,
+        ctx: SecurityContext,
+        *,
+        variant_id: int,
+        attributes: dict[str, str],
+    ) -> str:
+        self.auth_service.require_permission(ctx, "products.edit")
+        sig = normalize_attribute_signature(attributes)
+        with self.db.transaction(immediate=True) as conn:
+            v = self.repo.ensure_require_variant(conn, variant_id)
+            old_sig = str(v["attribute_signature"])
+            if old_sig == sig:
+                self.repo.set_variant_attributes(conn, variant_id, attributes)
+                return sig
+            self.repo.update_variant_signature_and_attributes(
+                conn,
+                variant_id=variant_id,
+                product_id=int(v["product_id"]),
+                attribute_signature=sig,
+                attributes=attributes,
+            )
+            self.audit_repo.record_audit(
+                conn,
+                actor_id=ctx.user_id,
+                entity="variants",
+                entity_id=variant_id,
+                action="VARIANT_ATTRIBUTES_UPDATED",
+                before={"attribute_signature": old_sig},
+                after={"attribute_signature": sig},
+            )
+            return sig
+
+    def list_variant_barcodes(self, ctx: SecurityContext, variant_id: int) -> list[dict[str, Any]]:
+        self.auth_service.require_permission(ctx, "products.view")
+        with self.db.read_only() as conn:
+            self.repo.ensure_require_variant(conn, variant_id)
+            return self.repo.list_barcodes_for_variant(conn, variant_id)
+
+    def set_primary_barcode(self, ctx: SecurityContext, *, variant_id: int, barcode_id: int) -> None:
+        self.auth_service.require_permission(ctx, "products.edit")
+        with self.db.transaction(immediate=True) as conn:
+            self.repo.ensure_require_variant(conn, variant_id)
+            self.repo.set_primary_barcode(conn, variant_id=variant_id, barcode_id=barcode_id)
+            self.audit_repo.record_audit(
+                conn,
+                actor_id=ctx.user_id,
+                entity="variant_barcodes",
+                entity_id=barcode_id,
+                action="BARCODE_PRIMARY_CHANGED",
+                after={"variant_id": variant_id, "barcode_id": barcode_id},
+            )
+
+    def remove_barcode_alias(self, ctx: SecurityContext, *, variant_id: int, barcode_id: int) -> None:
+        self.auth_service.require_permission(ctx, "products.edit")
+        with self.db.transaction(immediate=True) as conn:
+            self.repo.ensure_require_variant(conn, variant_id)
+            removed = self.repo.delete_barcode(conn, variant_id=variant_id, barcode_id=barcode_id)
+            self.audit_repo.record_audit(
+                conn,
+                actor_id=ctx.user_id,
+                entity="variant_barcodes",
+                entity_id=barcode_id,
+                action="BARCODE_ALIAS_REMOVED",
+                before={"variant_id": variant_id, "barcode": removed},
+            )
+
+    def reorder_products(self, ctx: SecurityContext, *, ordered_product_ids: list[int]) -> None:
+        self.auth_service.require_permission(ctx, "products.edit")
+        with self.db.transaction(immediate=True) as conn:
+            self.repo.reorder_products(conn, ordered_product_ids)
+            self.audit_repo.record_audit(
+                conn,
+                actor_id=ctx.user_id,
+                entity="products",
+                entity_id=ordered_product_ids[0] if ordered_product_ids else 0,
+                action="PRODUCTS_REORDERED",
+                after={"count": len(ordered_product_ids)},
+            )
+
+    def duplicate_product(
+        self,
+        ctx: SecurityContext,
+        *,
+        source_product_id: int,
+        new_name_en: str | None = None,
+        copy_all_variants: bool = True,
+    ) -> tuple[int, list[tuple[int, str]]]:
+        """Clone an existing product and its active variants with fresh 1001+ SKUs and zero stock."""
+        self.auth_service.require_permission(ctx, "products.create")
+        seq_start = int(self.settings_service.get("prod.code_sequence_start") or 1001)
+        sync_bc = bool(self.settings_service.get("prod.sync_barcode_to_code"))
+
+        with self.db.transaction(immediate=True) as conn:
+            src = self.repo.get_product(conn, source_product_id)
+            if src is None:
+                raise ProductNotFoundError(f"Source product #{source_product_id} not found.")
+            target_name = (new_name_en or f"{src['name_en']} (Copy)").strip()
+            if not target_name:
+                raise ValidationError("New Product Name (English) is required for duplication.")
+
+            variants = self.repo.list_variants_for_product(conn, source_product_id, active_only=True)
+            if not variants:
+                variants = self.repo.list_variants_for_product(conn, source_product_id, active_only=False)
+            if not variants:
+                raise ValidationError("Source product has no variants to duplicate.")
+            if not copy_all_variants:
+                variants = variants[:1]
+
+            new_prod_id = self.repo.create_product(
+                conn,
+                category_id=int(src["category_id"]),
+                brand_id=int(src["brand_id"]) if src["brand_id"] is not None else None,
+                name_en=target_name,
+                name_urdu=str(src["name_urdu"] or ""),
+                short_name=str(src["short_name"] or ""),
+                item_type=str(src["item_type"]),
+                base_unit_id=int(src["base_unit_id"]),
+                tax_profile_id=int(src["tax_profile_id"]) if src["tax_profile_id"] is not None else None,
+                track_stock=int(src["track_stock"]),
+                enforce_min_price=int(src["enforce_min_price"]),
+            )
+            created: list[tuple[int, str]] = []
+            for v in variants:
+                attrs = self.repo.get_variant_attributes_map(conn, int(v["id"]))
+                vid, sku = self._create_variant_in_tx(
+                    conn,
+                    actor_id=ctx.user_id,
+                    product_id=new_prod_id,
+                    attributes=attrs,
+                    retail_price_paisa=int(v["retail_price_paisa"]),
+                    wholesale_price_paisa=int(v["wholesale_price_paisa"]),
+                    min_price_paisa=int(v["min_price_paisa"]),
+                    reorder_level_milli=int(v["reorder_level_milli"]),
+                    manufacturer_barcode="",
+                    seq_start=seq_start,
+                    sync_barcode=sync_bc,
+                    enforce_min_price=bool(src["enforce_min_price"]),
+                )
+                created.append((vid, sku))
+
+            self.audit_repo.record_audit(
+                conn,
+                actor_id=ctx.user_id,
+                entity="products",
+                entity_id=new_prod_id,
+                action="PRODUCT_DUPLICATED",
+                before={"source_product_id": source_product_id},
+                after={"name_en": target_name, "created_skus": [s for _, s in created]},
+            )
+            return new_prod_id, created
+
+    def inspect_variant_deletion(self, ctx: SecurityContext, *, variant_id: int) -> dict[str, int]:
+        self.auth_service.require_permission(ctx, "products.view")
+        with self.db.read_only() as conn:
+            self.repo.ensure_require_variant(conn, variant_id)
+            return self.repo.count_variant_history_blockers(conn, variant_id)
+
+    def safe_delete_or_archive_variant(
+        self,
+        ctx: SecurityContext,
+        *,
+        variant_id: int,
+        allow_archive_fallback: bool = True,
+    ) -> dict[str, Any]:
+        """Permanently delete zero-history variants; archive variants that have ledger/price history."""
+        self.auth_service.require_permission(ctx, "products.archive")
+        with self.db.transaction(immediate=True) as conn:
+            v = self.repo.ensure_require_variant(conn, variant_id)
+            blockers = self.repo.count_variant_history_blockers(conn, variant_id)
+            if blockers:
+                if not allow_archive_fallback:
+                    summary = ", ".join(f"{k} ({cnt})" for k, cnt in sorted(blockers.items()))
+                    raise ValidationError(
+                        f"SKU {v['sku']} cannot be permanently deleted because history exists in: {summary}."
+                    )
+                conn.execute("UPDATE variants SET is_active = 0 WHERE id = ?;", (variant_id,))
+                self.audit_repo.record_audit(
+                    conn,
+                    actor_id=ctx.user_id,
+                    entity="variants",
+                    entity_id=variant_id,
+                    action="VARIANT_ARCHIVED",
+                    before={"is_active": bool(v["is_active"])},
+                    after={"is_active": False, "blockers": blockers},
+                )
+                return {"outcome": "ARCHIVED", "blockers": blockers, "product_deleted": False}
+
+            prod_deleted = self.repo.hard_delete_zero_history_variant(
+                conn, variant_id=variant_id, product_id=int(v["product_id"])
+            )
+            self.audit_repo.record_audit(
+                conn,
+                actor_id=ctx.user_id,
+                entity="variants",
+                entity_id=variant_id,
+                action="VARIANT_DELETED_PERMANENTLY",
+                before={"sku": str(v["sku"]), "product_id": int(v["product_id"]), "name_en": str(v["name_en"])},
+                after={"product_deleted": prod_deleted},
+            )
+            return {"outcome": "DELETED", "blockers": {}, "product_deleted": prod_deleted}
+
     def archive_variant(self, ctx: SecurityContext, *, variant_id: int, active: bool = False) -> None:
         self.auth_service.require_permission(ctx, "products.archive")
         with self.db.transaction(immediate=True) as conn:
@@ -649,6 +930,28 @@ class ProductService:
                 conn, price_list_id=price_list_id, variant_id=variant_id, mode=mode, value=value
             )
 
+    def list_price_list_items(self, ctx: SecurityContext, *, price_list_id: int) -> list[dict[str, Any]]:
+        self.auth_service.require_permission(ctx, "products.view")
+        with self.db.read_only() as conn:
+            return self.repo.list_price_list_items(conn, price_list_id)
+
+    def remove_price_list_item(self, ctx: SecurityContext, *, price_list_id: int, variant_id: int) -> bool:
+        self.auth_service.require_permission(ctx, "products.edit_price")
+        with self.db.transaction(immediate=True) as conn:
+            removed = self.repo.delete_price_list_item(
+                conn, price_list_id=price_list_id, variant_id=variant_id
+            )
+            if removed:
+                self.audit_repo.record_audit(
+                    conn,
+                    actor_id=ctx.user_id,
+                    entity="price_list_items",
+                    entity_id=price_list_id,
+                    action="PRICE_LIST_ITEM_REMOVED",
+                    after={"price_list_id": price_list_id, "variant_id": variant_id},
+                )
+            return removed
+
     def list_promotions(self, ctx: SecurityContext, *, active_only: bool = False) -> list[dict[str, Any]]:
         self.auth_service.require_permission(ctx, "products.view")
         with self.db.read_only() as conn:
@@ -679,6 +982,19 @@ class ProductService:
                 start_at=start_at,
                 end_at=end_at,
                 priority=priority,
+            )
+
+    def set_promotion_active(self, ctx: SecurityContext, *, promotion_id: int, is_active: bool) -> None:
+        self.auth_service.require_permission(ctx, "products.edit_price")
+        with self.db.transaction(immediate=True) as conn:
+            self.repo.set_promotion_active(conn, promotion_id=promotion_id, is_active=is_active)
+            self.audit_repo.record_audit(
+                conn,
+                actor_id=ctx.user_id,
+                entity="promotions",
+                entity_id=promotion_id,
+                action="PROMOTION_ACTIVATED" if is_active else "PROMOTION_DEACTIVATED",
+                after={"is_active": bool(is_active)},
             )
 
     def bulk_adjust_prices(

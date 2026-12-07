@@ -6,6 +6,7 @@ from time import monotonic
 from typing import Any, Callable
 
 from PySide6.QtCore import QEvent, QObject, QTimer, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -21,9 +22,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.ui.animations import AnimatedStackedWidget, show_toast
+from app.ui.theme import (
+    BORDER_COLOR,
+    PRIMARY,
+    PRIMARY_HOVER,
+    PRIMARY_LIGHT,
+    TEXT_MAIN,
+    TEXT_MUTED,
+    build_application_stylesheet,
+)
+
+from app.config.logger import get_logger
 from app.config.paths import AppPaths
 from app.config.workstation import WorkstationIdentity
 from app.database.connection import DatabaseManager
+from app.domain.money import format_money_pkr
 from app.printing.print_manager import PrintManager
 from app.services.auth_service import AuthService, SecurityContext
 from app.services.backup_service import BackupService
@@ -72,6 +86,29 @@ from app.ui.stocktake_screen import StocktakeScreen
 from app.ui.supplier_bills import SupplierBillsScreen
 from app.ui.suppliers import SuppliersScreen
 from app.ui.users_roles import UsersRolesWidget
+
+_logger = get_logger(__name__)
+
+_ROLE_DISPLAY_MAP: dict[str, str] = {
+    "OWNER_ADMIN": "Owner Admin",
+    "STORE_MANAGER": "Store Manager",
+    "CASHIER": "Cashier",
+    "INVENTORY_CLERK": "Inventory Clerk",
+    "TAILOR": "Tailor / Stitching",
+    "ACCOUNTANT": "Accountant / Auditor",
+}
+
+
+def format_role_codes(role_codes: frozenset[str] | set[str] | list[str] | tuple[str, ...]) -> str:
+    """Render SecurityContext.role_codes cleanly for human-facing status bars."""
+    if not role_codes:
+        return "Staff"
+    ordered = sorted(str(code).strip() for code in role_codes if str(code).strip())
+    labels = [
+        _ROLE_DISPLAY_MAP.get(code.upper(), code.replace("_", " ").title())
+        for code in ordered
+    ]
+    return ", ".join(labels) if labels else "Staff"
 
 
 @dataclass
@@ -139,12 +176,15 @@ class MainWindow(QMainWindow):
         self.actor_ctx = actor_ctx
         self.ops_screen_factories = ops_screen_factories or {}
         self._screens: dict[str, QWidget] = {}
+        self._factories: dict[str, Callable[[], QWidget]] = {}
         self._last_activity = monotonic()
         self._locked_modal_open = False
 
         self.setMinimumSize(1200, 740)
+        self.setStyleSheet(build_application_stylesheet())
         self._build_chrome()
         self._rebuild_navigation()
+        self._bind_global_shortcuts()
         self._install_idle_monitor()
         self._update_status_bar()
 
@@ -157,33 +197,133 @@ class MainWindow(QMainWindow):
         self.addToolBar(tb)
 
         self.user_lbl = QLabel()
+        self.user_lbl.setStyleSheet(
+            f"font-weight: 600; padding: 5px 12px; background-color: {PRIMARY_LIGHT}; "
+            f"color: {PRIMARY}; border-radius: 6px; font-size: 12px;"
+        )
         tb.addWidget(self.user_lbl)
         tb.addSeparator()
 
-        lock_btn = QPushButton("Lock Screen")
+        pos_btn = QPushButton("🛒 POS Counter (F2)")
+        pos_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        pos_btn.setStyleSheet(
+            f"QPushButton {{ background-color: {PRIMARY}; color: #ffffff; font-weight: bold; "
+            f"padding: 6px 14px; border-radius: 6px; border: 1px solid {PRIMARY_HOVER}; font-size: 13px; }} "
+            f"QPushButton:hover {{ background-color: {PRIMARY_HOVER}; }}"
+        )
+        pos_btn.clicked.connect(lambda: self.navigate_to("SCR-02"))
+        tb.addWidget(pos_btn)
+
+        lock_btn = QPushButton("🔒 Lock Screen")
+        lock_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        lock_btn.setStyleSheet(
+            "QPushButton { background: #ffffff; color: #334155; border: 1px solid #cbd5e1; "
+            "padding: 6px 12px; border-radius: 6px; font-weight: 500; } "
+            "QPushButton:hover { background: #f8fafc; border-color: #94a3b8; }"
+        )
         lock_btn.clicked.connect(lambda: self.lock_or_switch_user(lock_only=True))
         tb.addWidget(lock_btn)
 
-        switch_btn = QPushButton("Switch Cashier")
+        switch_btn = QPushButton("👤 Switch Cashier")
+        switch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        switch_btn.setStyleSheet(
+            "QPushButton { background: #ffffff; color: #334155; border: 1px solid #cbd5e1; "
+            "padding: 6px 12px; border-radius: 6px; font-weight: 500; } "
+            "QPushButton:hover { background: #f8fafc; border-color: #94a3b8; }"
+        )
         switch_btn.clicked.connect(lambda: self.lock_or_switch_user(lock_only=False))
         tb.addWidget(switch_btn)
 
-        printer_btn = QPushButton("Printers (SCR-28)")
+        printer_btn = QPushButton("🖨 Printers (Ctrl+T)")
+        printer_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        printer_btn.setStyleSheet(
+            "QPushButton { background: #ffffff; color: #334155; border: 1px solid #cbd5e1; "
+            "padding: 6px 12px; border-radius: 6px; font-weight: 500; } "
+            "QPushButton:hover { background: #f8fafc; border-color: #94a3b8; }"
+        )
         printer_btn.clicked.connect(lambda: self.navigate_to("SCR-28"))
         tb.addWidget(printer_btn)
 
+        help_btn = QPushButton("❓ Shortcuts (F1)")
+        help_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        help_btn.setStyleSheet(
+            "QPushButton { background: #ffffff; color: #334155; border: 1px solid #cbd5e1; "
+            "padding: 6px 12px; border-radius: 6px; font-weight: 500; } "
+            "QPushButton:hover { background: #f8fafc; border-color: #94a3b8; }"
+        )
+        help_btn.clicked.connect(self._show_shortcuts_help)
+        tb.addWidget(help_btn)
+
         central = QWidget()
         hl = QHBoxLayout(central)
-        hl.setContentsMargins(4, 4, 4, 4)
+        hl.setContentsMargins(8, 8, 8, 8)
+        hl.setSpacing(8)
 
         self.nav_list = QListWidget()
-        self.nav_list.setMaximumWidth(235)
+        self.nav_list.setMinimumWidth(230)
+        self.nav_list.setMaximumWidth(260)
+        self.nav_list.setStyleSheet(f"""
+            QListWidget {{
+                background-color: #ffffff;
+                border: 1px solid {BORDER_COLOR};
+                border-radius: 8px;
+                padding: 6px;
+                font-size: 13px;
+                outline: none;
+            }}
+            QListWidget::item {{
+                height: 36px;
+                padding: 0 10px;
+                margin-bottom: 2px;
+                border-radius: 6px;
+                color: #334155;
+                font-weight: 500;
+            }}
+            QListWidget::item:hover {{
+                background-color: #f8fafc;
+                color: {TEXT_MAIN};
+            }}
+            QListWidget::item:selected {{
+                background-color: {PRIMARY_LIGHT};
+                color: {PRIMARY};
+                font-weight: 600;
+                border-left: 3px solid {PRIMARY};
+            }}
+        """)
         self.nav_list.currentRowChanged.connect(self._on_nav_row)
         hl.addWidget(self.nav_list)
 
-        self.stack = QStackedWidget()
+        self.stack = AnimatedStackedWidget()
         hl.addWidget(self.stack, 1)
         self.setCentralWidget(central)
+
+    def _bind_global_shortcuts(self) -> None:
+        sc_help = QShortcut(QKeySequence("F1"), self)
+        sc_help.activated.connect(self._show_shortcuts_help)
+        sc_printers = QShortcut(QKeySequence("Ctrl+T"), self)
+        sc_printers.activated.connect(lambda: self.navigate_to("SCR-28"))
+
+    def _show_shortcuts_help(self) -> None:
+        QMessageBox.information(
+            self,
+            "Bedsheet POS — Offline Keyboard Shortcuts",
+            "Global:\n"
+            "  • F1 — Show Keyboard Shortcuts Help\n"
+            "  • F2 (Dashboard) — Open POS Counter\n"
+            "  • Ctrl+T — Open Printer & Label Manager\n\n"
+            "POS Counter (SCR-02):\n"
+            "  • Ctrl+F — Focus Barcode / Product Search\n"
+            "  • Enter — Advance Price -> Next Line -> Order Discount -> Checkout\n"
+            "  • Up / Down / Left / Right — Navigate Cart Cells\n"
+            "  • F4 — Select Customer / Tier\n"
+            "  • F6 — Hold / Park Sale\n"
+            "  • F7 — Resume Held Sale\n"
+            "  • F8 — Checkout & Payment Split\n"
+            "  • Delete — Remove Selected Cart Line\n\n"
+            "Settings & Roles:\n"
+            "  • Ctrl+K — Search Settings\n"
+            "  • Ctrl+S — Save Changes",
+        )
 
     def _screen_specs(self) -> list[tuple[str, str, str | None, Callable[[], QWidget]]]:
         s = self.services
@@ -210,6 +350,7 @@ class MainWindow(QMainWindow):
                 inventory_service=s.inventory_service,
                 hold_service=s.hold_service,
                 actor_ctx=ctx,
+                order_service=s.order_service,
                 on_checkout_requested=self._handle_pos_checkout,
             )),
             ("SCR-03", "Products & SKUs", "products.view", lambda: ProductsScreen(
@@ -227,13 +368,19 @@ class MainWindow(QMainWindow):
                 product_service=s.product_service, settings_service=s.settings_service, actor_ctx=ctx
             )),
             ("SCR-07", "Thaan Rolls", "inventory.manage_rolls", lambda: RollsScreen(
-                inventory_service=s.inventory_service, product_service=s.product_service, actor_ctx=ctx
+                inventory_service=s.inventory_service,
+                product_service=s.product_service,
+                actor_ctx=ctx,
+                print_manager=s.print_manager,
             )),
             ("SCR-08", "Stock & Bundles", "inventory.view", lambda: InventoryScreen(
                 inventory_service=s.inventory_service, product_service=s.product_service, actor_ctx=ctx
             )),
             ("SCR-09", "Stocktake", "inventory.stocktake", lambda: StocktakeScreen(
-                cash_service=s.cash_service, auth_service=s.auth_service, actor_ctx=ctx
+                cash_service=s.cash_service,
+                auth_service=s.auth_service,
+                actor_ctx=ctx,
+                product_service=s.product_service,
             )),
             ("SCR-10", "Purchase Orders", "purchases.create_po", lambda: PurchaseOrdersScreen(
                 purchase_service=s.purchase_service,
@@ -253,6 +400,7 @@ class MainWindow(QMainWindow):
                 settings_service=s.settings_service,
                 print_manager=s.print_manager,
                 actor_ctx=ctx,
+                on_open_return=self._open_return_for_invoice,
             )),
             ("SCR-14", "Sales Returns", "pos.create_return", lambda: ReturnsScreen(
                 sales_service=s.sales_service,
@@ -260,6 +408,7 @@ class MainWindow(QMainWindow):
                 auth_service=s.auth_service,
                 settings_service=s.settings_service,
                 actor_ctx=ctx,
+                print_manager=s.print_manager,
             )),
             ("SCR-15", "Purchase Returns", "purchases.create_return", lambda: PurchaseReturnsScreen(
                 purchase_service=s.purchase_service, product_service=s.product_service, actor_ctx=ctx
@@ -268,34 +417,50 @@ class MainWindow(QMainWindow):
                 purchase_service=s.purchase_service, settings_service=s.settings_service, actor_ctx=ctx
             )),
             ("SCR-17", "Customers", "customers.manage", lambda: CustomersScreen(
-                order_service=s.order_service, settings_service=s.settings_service, actor_ctx=ctx
+                order_service=s.order_service,
+                settings_service=s.settings_service,
+                actor_ctx=ctx,
+                on_open_ledger=self._open_customer_ledger,
             )),
             ("SCR-18", "Customer Khata", "customers.manage", lambda: CustomerLedgerScreen(
-                order_service=s.order_service, settings_service=s.settings_service, actor_ctx=ctx
+                order_service=s.order_service,
+                settings_service=s.settings_service,
+                actor_ctx=ctx,
+                print_manager=s.print_manager,
             )),
             ("SCR-19", "Quotations", "pos.create_quote", lambda: QuotationsScreen(
-                order_service=s.order_service, product_service=s.product_service, actor_ctx=ctx
+                order_service=s.order_service,
+                product_service=s.product_service,
+                actor_ctx=ctx,
+                print_manager=s.print_manager,
             )),
             ("SCR-20", "Advance Orders", "pos.create_order", lambda: AdvanceOrdersScreen(
                 order_service=s.order_service,
                 product_service=s.product_service,
                 settings_service=s.settings_service,
                 actor_ctx=ctx,
+                print_manager=s.print_manager,
             )),
             ("SCR-21", "Stitching Jobs", "orders.manage_stitching", lambda: StitchingScreen(
                 order_service=s.order_service,
                 product_service=s.product_service,
                 settings_service=s.settings_service,
                 actor_ctx=ctx,
+                auth_service=s.auth_service,
+                print_manager=s.print_manager,
             )),
             ("SCR-22", "Delivery & COD", "orders.manage_delivery", lambda: DeliveryScreen(
-                order_service=s.order_service, settings_service=s.settings_service, actor_ctx=ctx
+                order_service=s.order_service,
+                settings_service=s.settings_service,
+                actor_ctx=ctx,
+                print_manager=s.print_manager,
             )),
             ("SCR-23", "Cash Shifts", "cash.open_shift", lambda: CashShiftsScreen(
                 cash_service=s.cash_service,
                 auth_service=s.auth_service,
                 settings_service=s.settings_service,
                 actor_ctx=ctx,
+                print_manager=s.print_manager,
             )),
             ("SCR-24", "Expenses", "expenses.create", lambda: ExpensesScreen(
                 cash_service=s.cash_service,
@@ -320,7 +485,7 @@ class MainWindow(QMainWindow):
             self.stack.removeWidget(w)
             w.deleteLater()
         self._screens.clear()
-        self._factories: dict[str, Callable[[], QWidget]] = {}
+        self._factories.clear()
 
         for code, title, perm, factory in self._screen_specs():
             if perm and not self.actor_ctx.has_permission(perm):
@@ -337,18 +502,31 @@ class MainWindow(QMainWindow):
         if row < 0:
             return
         item = self.nav_list.item(row)
+        if item is None:
+            return
         code = str(item.data(Qt.ItemDataRole.UserRole))
         if code not in self._screens:
-            widget = self._factories[code]()
-            self._screens[code] = widget
-            self.stack.addWidget(widget)
-        target = self._screens[code]
-        self.stack.setCurrentWidget(target)
-        if hasattr(target, "refresh") and callable(getattr(target, "refresh")):
             try:
-                target.refresh()
-            except Exception:  # noqa: BLE001
-                pass
+                widget = self._factories[code]()
+                self._screens[code] = widget
+                self.stack.addWidget(widget)
+            except Exception as exc:
+                _logger.exception("Failed to initialize screen %s", code, extra={"correlation_id": "-"})
+                show_error_dialog(self, exc, title=f"Screen Init Error ({code})")
+                return
+        target = self._screens[code]
+        target_idx = self.stack.indexOf(target)
+        if hasattr(self.stack, "slide_or_fade_to_index") and target_idx >= 0:
+            self.stack.slide_or_fade_to_index(target_idx)
+        else:
+            self.stack.setCurrentWidget(target)
+        refresh_fn = getattr(target, "refresh", None) or getattr(target, "reload", None)
+        if callable(refresh_fn):
+            try:
+                refresh_fn()
+            except Exception as exc:  # noqa: BLE001
+                _logger.exception("Screen refresh failed for %s", code, extra={"correlation_id": "-"})
+                show_error_dialog(self, exc, title=f"Refresh Error ({code})")
 
     def navigate_to(self, scr_code: str) -> None:
         if scr_code == "SCR-28":
@@ -365,6 +543,24 @@ class MainWindow(QMainWindow):
                 self.nav_list.setCurrentRow(i)
                 return
 
+    def _open_return_for_invoice(self, invoice_no: str) -> None:
+        if not self.actor_ctx.has_permission("pos.create_return"):
+            QMessageBox.warning(self, "Permission Denied", "Requires pos.create_return permission.")
+            return
+        self.navigate_to("SCR-14")
+        target = self._screens.get("SCR-14")
+        if target is not None and hasattr(target, "load_invoice_no"):
+            target.load_invoice_no(invoice_no)
+
+    def _open_customer_ledger(self, customer_id: int) -> None:
+        if not self.actor_ctx.has_permission("customers.manage"):
+            QMessageBox.warning(self, "Permission Denied", "Requires customers.manage permission.")
+            return
+        self.navigate_to("SCR-18")
+        target = self._screens.get("SCR-18")
+        if target is not None and hasattr(target, "select_customer"):
+            target.select_customer(customer_id)
+
     def _handle_pos_checkout(self, cart: Any, calc: Any) -> bool:
         try:
             dlg = CheckoutDialog(
@@ -374,20 +570,43 @@ class MainWindow(QMainWindow):
                 actor_ctx=self.actor_ctx,
                 cart=cart,
                 calc=calc,
+                print_manager=self.services.print_manager,
                 parent=self,
             )
-            return dlg.exec() == CheckoutDialog.DialogCode.Accepted
+            accepted = dlg.exec() == CheckoutDialog.DialogCode.Accepted
+            if accepted and dlg.checkout_result is not None:
+                res = dlg.checkout_result
+                sym = str(self.services.settings_service.get("reg.currency_symbol") or "Rs.")
+                dec = int(self.services.settings_service.get("reg.currency_decimals") or 0)
+                total_str = format_money_pkr(res.grand_total_paisa, symbol=sym, decimals=dec)
+                change_str = format_money_pkr(res.change_paisa, symbol=sym, decimals=dec)
+                status_msg = f"Sale Posted: {res.invoice_no} | Total: {total_str} | Change Due: {change_str}"
+                if dlg.print_warning:
+                    status_msg += f" | Print skipped ({dlg.print_warning})"
+                self.statusBar().showMessage(status_msg, 12_000)
+                if dlg.print_warning:
+                    show_toast(
+                        self,
+                        f"Invoice {res.invoice_no} saved! Printer offline — reprint anytime from Sales History.",
+                        level="warning",
+                        duration_ms=4000,
+                    )
+                elif res.change_paisa > 0:
+                    QMessageBox.information(
+                        self,
+                        "Sale Completed",
+                        f"Invoice {res.invoice_no} posted.\n\nTotal: {total_str}\nChange Due: {change_str}",
+                    )
+            return accepted
         except Exception as exc:  # noqa: BLE001
             show_error_dialog(self, exc)
             return False
 
     def _update_status_bar(self) -> None:
-        self.user_lbl.setText(
-            f" User: {self.actor_ctx.full_name} ({self.actor_ctx.role_code}) | WS: {self.services.workstation.workstation_id} "
-        )
-        self.statusBar().showMessage(
-            f"Ready | Workstation: {self.services.workstation.workstation_id} | Role: {self.actor_ctx.role_code}"
-        )
+        role_display = format_role_codes(self.actor_ctx.role_codes)
+        ws_id = self.services.workstation.workstation_id
+        self.user_lbl.setText(f" User: {self.actor_ctx.full_name} ({role_display}) | WS: {ws_id} ")
+        self.statusBar().showMessage(f"Ready | Workstation: {ws_id} | Role: {role_display}")
 
     def _install_idle_monitor(self) -> None:
         app = QApplication.instance()
@@ -419,11 +638,12 @@ class MainWindow(QMainWindow):
                 self.services.auth_service,
                 max_failed_logins=max_fail,
                 lock_mode=lock_only,
-                locked_username=self.actor_ctx.username if lock_only else None,
+                locked_username=self.actor_ctx.username if lock_only else "",
                 parent=self,
             )
-            if dlg.exec() == LoginDialog.DialogCode.Accepted and dlg.authenticated_ctx is not None:
-                self.actor_ctx = dlg.authenticated_ctx
+            if dlg.exec() == LoginDialog.DialogCode.Accepted and dlg.security_context is not None:
+                self.actor_ctx = dlg.security_context
+                self.services.settings_service.set_active_user(self.actor_ctx.user_id)
                 self._touch_activity()
                 self._rebuild_navigation()
                 self._update_status_bar()

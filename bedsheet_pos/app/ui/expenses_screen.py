@@ -4,10 +4,12 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -86,25 +88,96 @@ class ExpensesScreen(QWidget):
         ev.addWidget(save_btn)
         layout.addWidget(entry_box)
 
+        # Filter bar
+        filt_bar = QHBoxLayout()
+        filt_bar.addWidget(QLabel("From (YYYY-MM-DD):"))
+        self.from_edit = QLineEdit()
+        self.from_edit.setPlaceholderText("YYYY-MM-DD (optional)")
+        self.from_edit.setMaximumWidth(140)
+        filt_bar.addWidget(self.from_edit)
+
+        filt_bar.addWidget(QLabel("To:"))
+        self.to_edit = QLineEdit()
+        self.to_edit.setPlaceholderText("YYYY-MM-DD (optional)")
+        self.to_edit.setMaximumWidth(140)
+        filt_bar.addWidget(self.to_edit)
+
+        filt_bar.addWidget(QLabel("Category:"))
+        self.filter_cat_combo = QComboBox()
+        self.filter_cat_combo.currentIndexChanged.connect(self._apply_list)
+        filt_bar.addWidget(self.filter_cat_combo)
+
+        apply_btn = QPushButton("Filter")
+        apply_btn.clicked.connect(self._apply_list)
+        clear_btn = QPushButton("Clear")
+        clear_btn.clicked.connect(self._on_clear_filters)
+        filt_bar.addWidget(apply_btn)
+        filt_bar.addWidget(clear_btn)
+        filt_bar.addStretch(1)
+
+        self.total_lbl = QLabel("Filtered Total: Rs. 0 (0 entries)")
+        self.total_lbl.setStyleSheet("font-weight: bold;")
+        filt_bar.addWidget(self.total_lbl)
+        layout.addLayout(filt_bar)
+
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
             ["Expense No", "Date", "Category", "Source", "Amount", "Reference", "Description"]
         )
+        hdr = self.table.horizontalHeader()
+        for col in (0, 1, 2, 3, 4, 5):
+            hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         layout.addWidget(self.table, 1)
 
     def _load_categories(self) -> None:
-        self.cat_combo.clear()
-        for c in self.cash_service.list_expense_categories(self.actor_ctx):
-            self.cat_combo.addItem(c["name"], int(c["id"]))
+        cats = self.cash_service.list_expense_categories(self.actor_ctx)
+        prev_entry = self.cat_combo.currentData()
+        prev_filt = self.filter_cat_combo.currentData()
 
-    def refresh(self) -> None:
+        self.cat_combo.clear()
+        self.filter_cat_combo.blockSignals(True)
+        self.filter_cat_combo.clear()
+        self.filter_cat_combo.addItem("All Categories", None)
+        for c in cats:
+            cid = int(c["id"])
+            self.cat_combo.addItem(c["name"], cid)
+            self.filter_cat_combo.addItem(c["name"], cid)
+        if prev_entry is not None:
+            idx = self.cat_combo.findData(prev_entry)
+            if idx >= 0:
+                self.cat_combo.setCurrentIndex(idx)
+        if prev_filt is not None:
+            idx = self.filter_cat_combo.findData(prev_filt)
+            if idx >= 0:
+                self.filter_cat_combo.setCurrentIndex(idx)
+        self.filter_cat_combo.blockSignals(False)
+
+    def _on_clear_filters(self) -> None:
+        self.from_edit.clear()
+        self.to_edit.clear()
+        self.filter_cat_combo.setCurrentIndex(0)
+        self._apply_list()
+
+    def _apply_list(self) -> None:
         try:
-            self._load_categories()
             sym = str(self.settings_service.get("reg.currency_symbol"))
             dec = int(self.settings_service.get("reg.currency_decimals"))
-            rows = self.cash_service.list_expenses(self.actor_ctx)
+            d_from = self.from_edit.text().strip() or None
+            d_to = self.to_edit.text().strip() or None
+            cat_id = self.filter_cat_combo.currentData()
+            rows = self.cash_service.list_expenses(
+                self.actor_ctx,
+                date_from=d_from,
+                date_to=d_to,
+                category_id=int(cat_id) if cat_id is not None else None,
+            )
             self.table.setRowCount(0)
+            total_paisa = 0
             for e in rows:
+                total_paisa += int(e["amount_paisa"])
                 r = self.table.rowCount()
                 self.table.insertRow(r)
                 self.table.setItem(r, 0, QTableWidgetItem(e["expense_no"]))
@@ -114,6 +187,16 @@ class ExpensesScreen(QWidget):
                 self.table.setItem(r, 4, QTableWidgetItem(format_money_pkr(e["amount_paisa"], symbol=sym, decimals=dec)))
                 self.table.setItem(r, 5, QTableWidgetItem(e["reference_no"]))
                 self.table.setItem(r, 6, QTableWidgetItem(e["description"]))
+            self.total_lbl.setText(
+                f"Filtered Total: {format_money_pkr(total_paisa, symbol=sym, decimals=dec)} ({len(rows)} entries)"
+            )
+        except Exception as exc:  # noqa: BLE001
+            show_error_dialog(self, exc, title="Filter Expenses Failed")
+
+    def refresh(self) -> None:
+        try:
+            self._load_categories()
+            self._apply_list()
         except Exception as exc:  # noqa: BLE001
             show_error_dialog(self, exc)
 

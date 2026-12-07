@@ -423,6 +423,57 @@ class ProductRepository:
                 (variant_id, val_id),
             )
 
+    def get_variant_attributes_map(self, conn: sqlite3.Connection, variant_id: int) -> dict[str, str]:
+        rows = conn.execute(
+            """
+            SELECT a.code AS attr_code, av.value AS attr_value
+            FROM variant_attributes va
+            JOIN attribute_values av ON av.id = va.attribute_value_id
+            JOIN attributes a ON a.id = av.attribute_id
+            WHERE va.variant_id = ?
+            ORDER BY a.id ASC;
+            """,
+            (variant_id,),
+        ).fetchall()
+        return {str(r["attr_code"]): str(r["attr_value"]) for r in rows}
+
+    def list_variants_for_product(
+        self, conn: sqlite3.Connection, product_id: int, *, active_only: bool = True
+    ) -> list[dict[str, Any]]:
+        where = "AND is_active = 1" if active_only else ""
+        rows = conn.execute(
+            f"SELECT * FROM variants WHERE product_id = ? {where} ORDER BY CAST(sku AS INTEGER) ASC, id ASC;",
+            (product_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def update_variant_signature_and_attributes(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        variant_id: int,
+        product_id: int,
+        attribute_signature: str,
+        attributes: dict[str, str],
+    ) -> None:
+        dup = conn.execute(
+            """
+            SELECT id, sku FROM variants
+            WHERE product_id = ? AND attribute_signature = ? AND is_active = 1 AND id != ?;
+            """,
+            (product_id, attribute_signature, variant_id),
+        ).fetchone()
+        if dup is not None:
+            raise DuplicateCodeError(
+                f"Another active variant (Code {dup['sku']}) already has identical attributes "
+                f"({attribute_signature or 'Standard'})."
+            )
+        conn.execute(
+            "UPDATE variants SET attribute_signature = ? WHERE id = ?;",
+            (attribute_signature, variant_id),
+        )
+        self.set_variant_attributes(conn, variant_id, attributes)
+
     def add_barcode(
         self,
         conn: sqlite3.Connection,
@@ -462,13 +513,134 @@ class ProductRepository:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def set_primary_barcode(self, conn: sqlite3.Connection, *, variant_id: int, barcode_id: int) -> None:
+        row = conn.execute(
+            "SELECT id FROM variant_barcodes WHERE id = ? AND variant_id = ?;",
+            (barcode_id, variant_id),
+        ).fetchone()
+        if row is None:
+            raise ValidationError("Selected barcode does not belong to this variant.")
+        conn.execute("UPDATE variant_barcodes SET is_primary = 0 WHERE variant_id = ?;", (variant_id,))
+        conn.execute("UPDATE variant_barcodes SET is_primary = 1 WHERE id = ?;", (barcode_id,))
+
+    def delete_barcode(self, conn: sqlite3.Connection, *, variant_id: int, barcode_id: int) -> str:
+        row = conn.execute(
+            "SELECT id, barcode, is_primary, source FROM variant_barcodes WHERE id = ? AND variant_id = ?;",
+            (barcode_id, variant_id),
+        ).fetchone()
+        if row is None:
+            raise ValidationError("Selected barcode does not belong to this variant.")
+        total_cnt = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM variant_barcodes WHERE variant_id = ?;",
+                (variant_id,),
+            ).fetchone()[0]
+        )
+        if total_cnt <= 1:
+            raise ValidationError("At least one registered barcode must remain on a variant.")
+        removed_code = str(row["barcode"])
+        was_primary = bool(row["is_primary"])
+        conn.execute("DELETE FROM variant_barcodes WHERE id = ?;", (barcode_id,))
+        if was_primary:
+            nxt = conn.execute(
+                "SELECT id FROM variant_barcodes WHERE variant_id = ? ORDER BY id ASC LIMIT 1;",
+                (variant_id,),
+            ).fetchone()
+            if nxt is not None:
+                conn.execute("UPDATE variant_barcodes SET is_primary = 1 WHERE id = ?;", (nxt["id"],))
+        return removed_code
+
+    def reorder_products(self, conn: sqlite3.Connection, ordered_product_ids: list[int]) -> None:
+        """Persist relative display sort_order without disturbing unshown products' relative slots."""
+        if not ordered_product_ids:
+            return
+        seen: set[int] = set()
+        unique_subset: list[int] = []
+        for pid in ordered_product_ids:
+            ipid = int(pid)
+            if ipid not in seen:
+                seen.add(ipid)
+                unique_subset.append(ipid)
+
+        all_ids = [
+            int(r["id"])
+            for r in conn.execute("SELECT id FROM products ORDER BY sort_order ASC, name_en ASC, id ASC;").fetchall()
+        ]
+        subset_set = set(unique_subset)
+        reordered: list[int] = []
+        sub_iter = iter(unique_subset)
+        for pid in all_ids:
+            if pid in subset_set:
+                reordered.append(next(sub_iter))
+            else:
+                reordered.append(pid)
+        for pid in sub_iter:
+            reordered.append(pid)
+
+        for idx, pid in enumerate(reordered):
+            conn.execute(
+                "UPDATE products SET sort_order = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?;",
+                ((idx + 1) * 10, pid),
+            )
+
+    def count_variant_history_blockers(self, conn: sqlite3.Connection, variant_id: int) -> dict[str, int]:
+        """Count transactional/append-only references that prevent permanent deletion of a variant."""
+        checks: list[tuple[str, str, tuple[Any, ...]]] = [
+            ("sale_lines", "SELECT COUNT(*) FROM sale_lines WHERE variant_id = ?;", (variant_id,)),
+            ("purchase_lines", "SELECT COUNT(*) FROM purchase_lines WHERE variant_id = ?;", (variant_id,)),
+            ("goods_receipt_lines", "SELECT COUNT(*) FROM goods_receipt_lines WHERE variant_id = ?;", (variant_id,)),
+            ("stock_movements", "SELECT COUNT(*) FROM stock_movements WHERE variant_id = ?;", (variant_id,)),
+            ("stock_count_lines", "SELECT COUNT(*) FROM stock_count_lines WHERE variant_id = ?;", (variant_id,)),
+            ("fabric_rolls", "SELECT COUNT(*) FROM fabric_rolls WHERE variant_id = ?;", (variant_id,)),
+            ("quotation_lines", "SELECT COUNT(*) FROM quotation_lines WHERE variant_id = ?;", (variant_id,)),
+            ("sales_order_lines", "SELECT COUNT(*) FROM sales_order_lines WHERE variant_id = ?;", (variant_id,)),
+            ("stitching_order_lines", "SELECT COUNT(*) FROM stitching_order_lines WHERE variant_id = ?;", (variant_id,)),
+            ("purchase_return_lines", "SELECT COUNT(*) FROM purchase_return_lines WHERE variant_id = ?;", (variant_id,)),
+            (
+                "bundle_components",
+                "SELECT COUNT(*) FROM bundle_components WHERE bundle_variant_id = ? OR component_variant_id = ?;",
+                (variant_id, variant_id),
+            ),
+            ("price_list_items", "SELECT COUNT(*) FROM price_list_items WHERE variant_id = ?;", (variant_id,)),
+            ("price_history", "SELECT COUNT(*) FROM price_history WHERE variant_id = ?;", (variant_id,)),
+            (
+                "stock_balances",
+                "SELECT COUNT(*) FROM stock_balances WHERE variant_id = ? AND (on_hand_milli != 0 OR reserved_milli != 0);",
+                (variant_id,),
+            ),
+        ]
+        blockers: dict[str, int] = {}
+        for label, sql, params in checks:
+            cnt = int(conn.execute(sql, params).fetchone()[0])
+            if cnt > 0:
+                blockers[label] = cnt
+        return blockers
+
+    def hard_delete_zero_history_variant(self, conn: sqlite3.Connection, *, variant_id: int, product_id: int) -> bool:
+        """Delete a zero-history variant and clean up its orphaned parent product if empty."""
+        conn.execute("DELETE FROM variant_barcodes WHERE variant_id = ?;", (variant_id,))
+        conn.execute("DELETE FROM variant_attributes WHERE variant_id = ?;", (variant_id,))
+        conn.execute("DELETE FROM stock_balances WHERE variant_id = ?;", (variant_id,))
+        conn.execute("DELETE FROM variants WHERE id = ?;", (variant_id,))
+        remaining_vars = int(
+            conn.execute("SELECT COUNT(*) FROM variants WHERE product_id = ?;", (product_id,)).fetchone()[0]
+        )
+        if remaining_vars == 0:
+            conv_cnt = int(
+                conn.execute("SELECT COUNT(*) FROM unit_conversions WHERE product_id = ?;", (product_id,)).fetchone()[0]
+            )
+            if conv_cnt == 0:
+                conn.execute("DELETE FROM products WHERE id = ?;", (product_id,))
+                return True
+        return False
+
     def get_variant(self, conn: sqlite3.Connection, variant_id: int) -> dict[str, Any] | None:
         row = conn.execute(
             """
             SELECT v.*,
                    p.category_id, p.brand_id, p.name_en, p.name_urdu, p.short_name,
                    p.item_type, p.base_unit_id, p.tax_profile_id, p.track_stock,
-                   p.enforce_min_price, p.is_active AS product_is_active,
+                   p.enforce_min_price, p.sort_order, p.is_active AS product_is_active,
                    c.name AS category_name, b.name AS brand_name,
                    u.code AS unit_code, u.name AS unit_name,
                    u.is_continuous, u.decimal_places, u.step_milli,
@@ -562,7 +734,7 @@ class ProductRepository:
             SELECT v.*,
                    p.category_id, p.brand_id, p.name_en, p.name_urdu, p.short_name,
                    p.item_type, p.base_unit_id, p.tax_profile_id, p.track_stock,
-                   p.enforce_min_price, p.is_active AS product_is_active,
+                   p.enforce_min_price, p.sort_order, p.is_active AS product_is_active,
                    c.name AS category_name, b.name AS brand_name,
                    u.code AS unit_code, u.name AS unit_name,
                    u.is_continuous, u.decimal_places, u.step_milli,
@@ -578,7 +750,7 @@ class ProductRepository:
             JOIN units u ON u.id = p.base_unit_id
             LEFT JOIN tax_profiles tp ON tp.id = p.tax_profile_id
             {where_sql}
-            ORDER BY CASE WHEN v.sku = ? THEN 0 ELSE 1 END, p.name_en ASC, CAST(v.sku AS INTEGER) ASC, v.id ASC
+            ORDER BY CASE WHEN v.sku = ? THEN 0 ELSE 1 END, p.sort_order ASC, p.name_en ASC, CAST(v.sku AS INTEGER) ASC, v.id ASC
             LIMIT ?;
             """,
             params[:-1] + [q, params[-1]],
@@ -665,6 +837,29 @@ class ProductRepository:
             (price_list_id, variant_id, mode.upper(), int(value)),
         )
 
+    def delete_price_list_item(self, conn: sqlite3.Connection, *, price_list_id: int, variant_id: int) -> bool:
+        cur = conn.execute(
+            "DELETE FROM price_list_items WHERE price_list_id = ? AND variant_id = ?;",
+            (price_list_id, variant_id),
+        )
+        return cur.rowcount > 0
+
+    def list_price_list_items(self, conn: sqlite3.Connection, price_list_id: int) -> list[dict[str, Any]]:
+        rows = conn.execute(
+            """
+            SELECT pli.price_list_id, pli.variant_id, pli.mode, pli.value,
+                   v.sku, v.attribute_signature, v.retail_price_paisa, v.wholesale_price_paisa,
+                   p.name_en
+            FROM price_list_items pli
+            JOIN variants v ON v.id = pli.variant_id
+            JOIN products p ON p.id = v.product_id
+            WHERE pli.price_list_id = ?
+            ORDER BY p.name_en ASC, CAST(v.sku AS INTEGER) ASC;
+            """,
+            (price_list_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def get_price_list_rules_for_variant(
         self, conn: sqlite3.Connection, *, variant_id: int, price_list_id: int | None = None
     ) -> list[dict[str, Any]]:
@@ -722,6 +917,14 @@ class ProductRepository:
             (name.strip(), scope.upper(), target_id, discount_type.upper(), int(discount_value), start_at, end_at, max(1, int(priority))),
         )
         return int(cur.lastrowid)
+
+    def set_promotion_active(self, conn: sqlite3.Connection, *, promotion_id: int, is_active: bool) -> None:
+        cur = conn.execute(
+            "UPDATE promotions SET is_active = ? WHERE id = ?;",
+            (1 if is_active else 0, promotion_id),
+        )
+        if cur.rowcount == 0:
+            raise ValidationError(f"Promotion #{promotion_id} not found.")
 
     def ensure_require_variant(self, conn: sqlite3.Connection, variant_id: int) -> dict[str, Any]:
         row = self.get_variant(conn, variant_id)

@@ -369,15 +369,36 @@ class SettingsService:
             else:
                 stored_logo_path = str(src)
 
-        owner_id = self.auth_service.create_user(
-            None,
-            username=owner_username,
-            full_name=owner_full_name,
-            password=owner_password,
-            pin=owner_pin,
-            role_codes=["OWNER_ADMIN"],
-            bootstrap_mode=True,
-        )
+        try:
+            owner_id = self.auth_service.create_user(
+                None,
+                username=owner_username,
+                full_name=owner_full_name,
+                password=owner_password,
+                pin=owner_pin,
+                role_codes=["OWNER_ADMIN"],
+                bootstrap_mode=True,
+            )
+        except ValidationError as exc:
+            if "already exists" in str(exc).lower():
+                from app.services.auth_service import hash_secret
+                with self.db.transaction(immediate=True) as conn:
+                    row = conn.execute(
+                        "SELECT id FROM users WHERE lower(username) = lower(?);",
+                        (owner_username.strip(),),
+                    ).fetchone()
+                    if row is not None:
+                        owner_id = int(row["id"])
+                        pw_hash = hash_secret(owner_password)
+                        pin_hash = hash_secret(owner_pin) if owner_pin else None
+                        conn.execute(
+                            "UPDATE users SET full_name = ?, password_hash = ?, pin_hash = ?, is_active = 1 WHERE id = ?;",
+                            (owner_full_name.strip(), pw_hash, pin_hash, owner_id),
+                        )
+                    else:
+                        raise
+            else:
+                raise
 
         with self.db.transaction(immediate=True) as conn:
             owner_ctx = self.auth_service.build_context_for_user(conn, owner_id)

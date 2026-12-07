@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QHideEvent, QKeySequence, QMouseEvent, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
@@ -30,6 +30,34 @@ from app.services.settings_service import SettingsService
 from app.ui.error_dialog import show_error_dialog
 
 
+class _ClickableCardFrame(QFrame):
+    """QFrame card supporting PointingHandCursor, subtle hover feedback, and left-click drill-down."""
+
+    def __init__(self, on_click: Callable[[], None], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._on_click = on_click
+        self._pressed = False
+        self.setObjectName("kpiCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = True
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        was_pressed = self._pressed
+        self._pressed = False
+        if was_pressed and event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.pos()):
+            self._on_click()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
 class DashboardScreen(QWidget):
     """SCR-01: Real-time Command-Center Dashboard with date presets, KPI cards, alerts, Top-5 items & quick actions."""
 
@@ -51,6 +79,7 @@ class DashboardScreen(QWidget):
         self.on_navigate = on_navigate
 
         self._active_preset = "TODAY"
+        self._has_shown_once = False
         self._preset_buttons: dict[str, QPushButton] = {}
         self._card_values: dict[str, QLabel] = {}
         self._card_subtitles: dict[str, QLabel] = {}
@@ -66,8 +95,23 @@ class DashboardScreen(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(interval_sec * 1000)
         self._timer.timeout.connect(lambda: self.refresh(silent_errors=True))
-        self._timer.start()
         self.refresh(silent_errors=False)
+
+    # =========================================================================
+    # Visibility Lifecycle (pause timer when away, immediate silent refresh on return)
+    # =========================================================================
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not self._timer.isActive():
+            self._timer.start()
+        if self._has_shown_once:
+            self.refresh(silent_errors=True)
+        self._has_shown_once = True
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        if self._timer.isActive():
+            self._timer.stop()
+        super().hideEvent(event)
 
     # =========================================================================
     # UI Construction
@@ -82,7 +126,9 @@ class DashboardScreen(QWidget):
         title_col = QVBoxLayout()
         title_lbl = QLabel("Command-Center Dashboard (SCR-01)")
         title_lbl.setStyleSheet("font-size: 19px; font-weight: bold; color: #1f2328;")
-        self.subtitle_lbl = QLabel(f"Workstation: {self.workstation.workstation_id}  |  User: {self.actor_ctx.full_name}")
+        self.subtitle_lbl = QLabel(
+            f"Workstation: {self.workstation.workstation_id}  |  User: {self.actor_ctx.full_name}"
+        )
         self.subtitle_lbl.setStyleSheet("font-size: 12px; color: #57606a;")
         title_col.addWidget(title_lbl)
         title_col.addWidget(self.subtitle_lbl)
@@ -95,6 +141,7 @@ class DashboardScreen(QWidget):
         header_row.addWidget(self.shift_badge_btn)
 
         self.refresh_btn = QPushButton("Refresh (F5)")
+        self.refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.refresh_btn.setStyleSheet(
             "QPushButton { padding: 6px 12px; font-weight: 600; background: #f6f8fa; "
             "border: 1px solid #d0d7de; border-radius: 5px; }"
@@ -115,6 +162,7 @@ class DashboardScreen(QWidget):
         ]:
             btn = QPushButton(label)
             btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setChecked(preset_key == self._active_preset)
             btn.clicked.connect(lambda _c=False, k=preset_key: self._select_preset(k))
             self._preset_buttons[preset_key] = btn
@@ -139,15 +187,69 @@ class DashboardScreen(QWidget):
         )
         root.addWidget(self.error_banner)
 
-        # --- Primary KPI Cards (2 rows x 3 columns = 6 crisp cards) ---
+        # --- Primary KPI Cards (2 rows x 3 columns = 6 clickable drill-down cards) ---
         kpi_grid = QGridLayout()
         kpi_grid.setSpacing(10)
-        self._create_kpi_card("gross_sales", "Gross Sales (Posted)", "#0969da", 0, 0, kpi_grid)
-        self._create_kpi_card("net_profit", "Net Profit & Margin", "#1a7f37", 0, 1, kpi_grid)
-        self._create_kpi_card("cash_drawer", "Cash-in-Drawer (Open Shift)", "#8250df", 0, 2, kpi_grid)
-        self._create_kpi_card("khata_receivable", "Customer Khata Receivable", "#bf8700", 1, 0, kpi_grid)
-        self._create_kpi_card("pending_orders", "Pending Stitching & Advance", "#cf222e", 1, 1, kpi_grid)
-        self._create_kpi_card("expenses_period", "Expenses & Alerts Summary", "#57606a", 1, 2, kpi_grid)
+        self._create_kpi_card(
+            "gross_sales",
+            "Gross Sales (Posted)",
+            "#0969da",
+            0,
+            0,
+            kpi_grid,
+            target_screen="SCR-13",
+            tooltip="Click to view posted invoices & reprints (Sales History SCR-13)",
+        )
+        self._create_kpi_card(
+            "net_profit",
+            "Net Profit & Margin",
+            "#1a7f37",
+            0,
+            1,
+            kpi_grid,
+            target_screen="SCR-25",
+            tooltip="Click to open Profit & Margin Reports (Reports Hub SCR-25)",
+        )
+        self._create_kpi_card(
+            "cash_drawer",
+            "Cash-in-Drawer (Open Shift)",
+            "#8250df",
+            0,
+            2,
+            kpi_grid,
+            target_screen="SCR-23",
+            tooltip="Click to manage workstation cash shift (Cash Shifts SCR-23)",
+        )
+        self._create_kpi_card(
+            "khata_receivable",
+            "Customer Khata Receivable",
+            "#bf8700",
+            1,
+            0,
+            kpi_grid,
+            target_screen="SCR-18",
+            tooltip="Click to view Customer Khata & Wasooli ledger (SCR-18)",
+        )
+        self._create_kpi_card(
+            "pending_orders",
+            "Pending Stitching & Advance",
+            "#cf222e",
+            1,
+            1,
+            kpi_grid,
+            target_screen="SCR-21",
+            tooltip="Click to open Stitching Workshop Jobs (SCR-21)",
+        )
+        self._create_kpi_card(
+            "expenses_period",
+            "Expenses & Alerts Summary",
+            "#57606a",
+            1,
+            2,
+            kpi_grid,
+            target_screen="SCR-24",
+            tooltip="Click to record or inspect operational expenses (SCR-24)",
+        )
         root.addLayout(kpi_grid)
 
         # --- Middle Split: Top-5 Selling Products | Actionable Alerts ---
@@ -165,6 +267,7 @@ class DashboardScreen(QWidget):
         top_hdr.addStretch(1)
         reports_link = QPushButton("Full Sales Reports ->")
         reports_link.setFlat(True)
+        reports_link.setCursor(Qt.CursorShape.PointingHandCursor)
         reports_link.setStyleSheet("color: #0969da; font-weight: 600; border: none;")
         reports_link.clicked.connect(lambda: self._nav("SCR-25"))
         top_hdr.addWidget(reports_link)
@@ -176,7 +279,12 @@ class DashboardScreen(QWidget):
         self.top_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.top_table.setAlternatingRowColors(True)
         self.top_table.verticalHeader().setVisible(False)
-        self.top_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        top_hdr_view = self.top_table.horizontalHeader()
+        top_hdr_view.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        top_hdr_view.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        top_hdr_view.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        top_hdr_view.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        top_hdr_view.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         self.top_table.setStyleSheet("border: none;")
         top_lay.addWidget(self.top_table)
         splitter.addWidget(top_frame)
@@ -193,6 +301,7 @@ class DashboardScreen(QWidget):
         alert_hdr.addStretch(1)
         grn_link = QPushButton("Receive Stock (GRN)")
         grn_link.setFlat(True)
+        grn_link.setCursor(Qt.CursorShape.PointingHandCursor)
         grn_link.setStyleSheet("color: #0969da; font-weight: 600; border: none;")
         grn_link.clicked.connect(lambda: self._nav("SCR-11"))
         alert_hdr.addWidget(grn_link)
@@ -206,8 +315,12 @@ class DashboardScreen(QWidget):
         self.low_stock_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.low_stock_table.setAlternatingRowColors(True)
         self.low_stock_table.verticalHeader().setVisible(False)
-        self.low_stock_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.low_stock_table.cellDoubleClicked.connect(lambda _r, _c: self._nav("SCR-11"))
+        ls_hdr = self.low_stock_table.horizontalHeader()
+        ls_hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        ls_hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        ls_hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        ls_hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self.low_stock_table.cellDoubleClicked.connect(self._on_low_stock_double_clicked)
         self.alert_tabs.addTab(self.low_stock_table, "Low Stock (0)")
 
         # Tab 2: Low-Meter Fabric Rolls
@@ -217,8 +330,12 @@ class DashboardScreen(QWidget):
         self.low_rolls_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.low_rolls_table.setAlternatingRowColors(True)
         self.low_rolls_table.verticalHeader().setVisible(False)
-        self.low_rolls_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.low_rolls_table.cellDoubleClicked.connect(lambda _r, _c: self._nav("SCR-07"))
+        lr_hdr = self.low_rolls_table.horizontalHeader()
+        lr_hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        lr_hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        lr_hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        lr_hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self.low_rolls_table.cellDoubleClicked.connect(self._on_low_rolls_double_clicked)
         self.alert_tabs.addTab(self.low_rolls_table, "Low-Meter Rolls (0)")
 
         alert_lay.addWidget(self.alert_tabs)
@@ -270,21 +387,26 @@ class DashboardScreen(QWidget):
         row: int,
         col: int,
         grid: QGridLayout,
+        *,
+        target_screen: str,
+        tooltip: str,
     ) -> None:
-        card = QFrame()
+        card = _ClickableCardFrame(lambda code=target_screen: self._nav(code))
         card.setFrameShape(QFrame.Shape.StyledPanel)
+        card.setToolTip(tooltip)
         card.setStyleSheet(
-            f"QFrame {{ background: #ffffff; border: 1px solid #d0d7de; "
+            f"QFrame#kpiCard {{ background: #ffffff; border: 1px solid #d0d7de; "
             f"border-left: 4px solid {accent_hex}; border-radius: 6px; padding: 10px; }}"
+            f"QFrame#kpiCard:hover {{ background: #f8fbff; border-color: {accent_hex}; }}"
         )
         v = QVBoxLayout(card)
         v.setSpacing(4)
         lbl_title = QLabel(title)
-        lbl_title.setStyleSheet("font-size: 12px; font-weight: 600; color: #57606a; border: none;")
+        lbl_title.setStyleSheet("font-size: 12px; font-weight: 600; color: #57606a; border: none; background: transparent;")
         lbl_val = QLabel("—")
-        lbl_val.setStyleSheet("font-size: 21px; font-weight: bold; color: #1f2328; border: none;")
+        lbl_val.setStyleSheet("font-size: 21px; font-weight: bold; color: #1f2328; border: none; background: transparent;")
         lbl_sub = QLabel("")
-        lbl_sub.setStyleSheet("font-size: 11px; color: #6e7781; border: none;")
+        lbl_sub.setStyleSheet("font-size: 11px; color: #6e7781; border: none; background: transparent;")
         v.addWidget(lbl_title)
         v.addWidget(lbl_val)
         v.addWidget(lbl_sub)
@@ -351,6 +473,16 @@ class DashboardScreen(QWidget):
         if self.on_navigate is not None:
             self.on_navigate(scr_code)
 
+    def _on_low_stock_double_clicked(self, row: int, _col: int) -> None:
+        item = self.low_stock_table.item(row, 0)
+        if item is not None and bool(item.flags() & Qt.ItemFlag.ItemIsEnabled):
+            self._nav("SCR-11")
+
+    def _on_low_rolls_double_clicked(self, row: int, _col: int) -> None:
+        item = self.low_rolls_table.item(row, 0)
+        if item is not None and bool(item.flags() & Qt.ItemFlag.ItemIsEnabled):
+            self._nav("SCR-07")
+
     def _fmt_money(self, paisa: int) -> str:
         try:
             sym = str(self.settings_service.get("reg.currency_symbol") or "Rs.")
@@ -358,6 +490,17 @@ class DashboardScreen(QWidget):
         except Exception:
             sym, dec = "Rs.", 0
         return format_money_pkr(paisa, symbol=sym, decimals=dec)
+
+    @staticmethod
+    def _set_empty_placeholder(table: QTableWidget, message: str, color_hex: str, visible_cols: int) -> None:
+        table.clearSpans()
+        table.setRowCount(1)
+        empty_item = QTableWidgetItem(message)
+        empty_item.setForeground(QColor(color_hex))
+        empty_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_item.setFlags(Qt.ItemFlag.NoItemFlags)
+        table.setItem(0, 0, empty_item)
+        table.setSpan(0, 0, 1, max(1, visible_cols))
 
     # =========================================================================
     # Data Refresh
@@ -453,12 +596,16 @@ class DashboardScreen(QWidget):
 
     def _render_top_products(self, rows: list[dict[str, Any]], *, profit_visible: bool) -> None:
         self.top_table.setColumnHidden(4, not profit_visible)
+        self.top_table.clearSpans()
         self.top_table.setRowCount(0)
         if not rows:
-            self.top_table.setRowCount(1)
-            empty_item = QTableWidgetItem("No posted sales in selected period.")
-            empty_item.setForeground(QColor("#6e7781"))
-            self.top_table.setItem(0, 1, empty_item)
+            visible_cols = 5 if profit_visible else 4
+            self._set_empty_placeholder(
+                self.top_table,
+                "No posted sales in selected period.",
+                "#6e7781",
+                visible_cols,
+            )
             return
 
         self.top_table.setRowCount(len(rows))
@@ -490,12 +637,15 @@ class DashboardScreen(QWidget):
         )
 
         # Populate Low Stock table
+        self.low_stock_table.clearSpans()
         self.low_stock_table.setRowCount(0)
         if not low_stock:
-            self.low_stock_table.setRowCount(1)
-            ok_item = QTableWidgetItem("All stocked items are above reorder thresholds.")
-            ok_item.setForeground(QColor("#1a7f37"))
-            self.low_stock_table.setItem(0, 1, ok_item)
+            self._set_empty_placeholder(
+                self.low_stock_table,
+                "All stocked items are above reorder thresholds.",
+                "#1a7f37",
+                4,
+            )
         else:
             self.low_stock_table.setRowCount(len(low_stock))
             for idx, item in enumerate(low_stock):
@@ -510,12 +660,15 @@ class DashboardScreen(QWidget):
                 self.low_stock_table.setItem(idx, 3, reord_it)
 
         # Populate Low-Meter Rolls table
+        self.low_rolls_table.clearSpans()
         self.low_rolls_table.setRowCount(0)
         if not low_rolls:
-            self.low_rolls_table.setRowCount(1)
-            ok_roll = QTableWidgetItem("No remnant or low-meter fabric rolls.")
-            ok_roll.setForeground(QColor("#1a7f37"))
-            self.low_rolls_table.setItem(0, 1, ok_roll)
+            self._set_empty_placeholder(
+                self.low_rolls_table,
+                "No remnant or low-meter fabric rolls.",
+                "#1a7f37",
+                4,
+            )
         else:
             self.low_rolls_table.setRowCount(len(low_rolls))
             for idx, r in enumerate(low_rolls):
