@@ -182,6 +182,11 @@ class MainWindow(QMainWindow):
         self._locked_modal_open = False
 
         self.setMinimumSize(1200, 740)
+        from PySide6.QtGui import QIcon
+        from app.config.paths import get_bundle_base_dir
+        ico_path = get_bundle_base_dir() / "assets" / "logo.ico"
+        if ico_path.exists():
+            self.setWindowIcon(QIcon(str(ico_path)))
         self.setStyleSheet(build_application_stylesheet())
         self._build_chrome()
         self._rebuild_navigation()

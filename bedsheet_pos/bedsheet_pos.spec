@@ -60,6 +60,7 @@ exe = EXE(
     upx=False,
     console=False,
     disable_windowed_traceback=False,
+    icon='assets/logo.ico',
 )
 
 coll = COLLECT(

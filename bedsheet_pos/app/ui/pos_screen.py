@@ -664,7 +664,7 @@ class POSScreen(QWidget):
         splitter.addWidget(self.quick_panel)
 
         # Center Cart Table
-        self.cart_table = QTableWidget(0, 9)
+        self.cart_table = QTableWidget(0, 8)
         self.cart_table.setHorizontalHeaderLabels([
             "Code",
             "Product",
@@ -672,14 +672,13 @@ class POSScreen(QWidget):
             "Qty",
             "Unit Price",
             "Line Disc",
-            "Tax",
             "Line Total",
             "Actions",
         ])
         hdr = self.cart_table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for col_idx in range(2, 9):
+        for col_idx in range(2, 8):
             hdr.setSectionResizeMode(col_idx, QHeaderView.ResizeMode.ResizeToContents)
 
         self.cart_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
@@ -728,7 +727,6 @@ class POSScreen(QWidget):
         form.addRow("Line Discounts:", self.line_disc_lbl)
         form.addRow("Order Disc (S3):", disc_row)
         form.addRow("Order Disc Amt:", self.order_disc_val_lbl)
-        form.addRow("Tax Total:", self.tax_lbl)
         form.addRow("GRAND TOTAL:", self.grand_total_lbl)
         rlayout.addLayout(form)
 
@@ -1047,8 +1045,8 @@ class POSScreen(QWidget):
         line_idx = self.cart.lines.index(added)
         self.refresh_cart_display()
 
-        stage = self.state_machine.on_item_added(line_idx, is_roll_fabric=(v.get("item_type") == "ROLL_FABRIC"))
-        self.focus_controller.apply_stage_focus(stage)
+        self.search_input.setFocus()
+        self.search_input.selectAll()
 
     def _validate_roll_qty(self, row: int, new_qty_milli: int) -> None:
         line = self.cart.lines[row]
@@ -1404,11 +1402,10 @@ class POSScreen(QWidget):
                         True,
                     ),
                     (5, disc_text, True),
-                    (6, format_money_pkr(cl.tax_paisa, symbol=sym, decimals=dec), False),
-                    (7, format_money_pkr(cl.line_total_paisa, symbol=sym, decimals=dec), False),
+                    (6, format_money_pkr(cl.line_total_paisa, symbol=sym, decimals=dec), False),
                 ):
                     it = QTableWidgetItem(text)
-                    if c_idx in (3, 4, 5, 6, 7):
+                    if c_idx in (3, 4, 5, 6):
                         it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                     if not editable:
                         it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -1422,19 +1419,32 @@ class POSScreen(QWidget):
                 act_l = QHBoxLayout(act_w)
                 act_l.setContentsMargins(2, 2, 2, 2)
                 act_l.setSpacing(2)
+                btn_style = (
+                    "QPushButton { background-color: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; "
+                    "border-radius: 4px; font-weight: bold; font-size: 11px; padding: 2px; } "
+                    "QPushButton:hover { background-color: #e2e8f0; border-color: #94a3b8; }"
+                )
+                del_style = (
+                    "QPushButton { background-color: #fef2f2; color: #ef4444; border: 1px solid #fecaca; "
+                    "border-radius: 4px; font-weight: bold; font-size: 11px; padding: 2px; } "
+                    "QPushButton:hover { background-color: #fee2e2; border-color: #ef4444; }"
+                )
                 minus_b = QPushButton("-")
                 minus_b.setFixedWidth(24)
+                minus_b.setStyleSheet(btn_style)
                 minus_b.clicked.connect(lambda _chk=False, r=idx: self._nudge_qty(r, -1000))
                 plus_b = QPushButton("+")
                 plus_b.setFixedWidth(24)
+                plus_b.setStyleSheet(btn_style)
                 plus_b.clicked.connect(lambda _chk=False, r=idx: self._nudge_qty(r, 1000))
                 del_b = QPushButton("X")
                 del_b.setFixedWidth(24)
+                del_b.setStyleSheet(del_style)
                 del_b.clicked.connect(lambda _chk=False, r=idx: self._remove_cart_row(r))
                 act_l.addWidget(minus_b)
                 act_l.addWidget(plus_b)
                 act_l.addWidget(del_b)
-                self.cart_table.setCellWidget(idx, 8, act_w)
+                self.cart_table.setCellWidget(idx, 7, act_w)
         finally:
             self._suppress_table_signals = False
 
@@ -1443,7 +1453,6 @@ class POSScreen(QWidget):
         self.subtotal_lbl.setText(format_money_pkr(self.last_calc.subtotal_paisa, symbol=sym, decimals=dec))
         self.line_disc_lbl.setText(format_money_pkr(self.last_calc.line_disc_paisa, symbol=sym, decimals=dec))
         self.order_disc_val_lbl.setText(format_money_pkr(self.last_calc.order_disc_paisa, symbol=sym, decimals=dec))
-        self.tax_lbl.setText(format_money_pkr(self.last_calc.tax_paisa, symbol=sym, decimals=dec))
         self.grand_total_lbl.setText(format_money_pkr(self.last_calc.grand_total_paisa, symbol=sym, decimals=dec))
 
         warnings: list[str] = []

@@ -346,6 +346,54 @@ def build_application_stylesheet() -> str:
         QFrame {{
             color: {TEXT_MAIN};
         }}
+        QCheckBox {{
+            color: {TEXT_MAIN};
+            spacing: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            background-color: transparent;
+        }}
+        QCheckBox::indicator {{
+            width: 18px;
+            height: 18px;
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+        }}
+        QCheckBox::indicator:hover {{
+            border-color: {PRIMARY};
+            background-color: {PRIMARY_LIGHT};
+        }}
+        QCheckBox::indicator:checked {{
+            background-color: {PRIMARY};
+            border-color: {PRIMARY};
+        }}
+        QCheckBox::indicator:disabled {{
+            background-color: #f1f5f9;
+            border-color: #e2e8f0;
+        }}
+        QRadioButton {{
+            color: {TEXT_MAIN};
+            spacing: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            background-color: transparent;
+        }}
+        QRadioButton::indicator {{
+            width: 16px;
+            height: 16px;
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }}
+        QRadioButton::indicator:hover {{
+            border-color: {PRIMARY};
+            background-color: {PRIMARY_LIGHT};
+        }}
+        QRadioButton::indicator:checked {{
+            background-color: {PRIMARY};
+            border-color: {PRIMARY};
+        }}
         QScrollArea, QAbstractScrollArea {{
             background-color: #ffffff;
             border: 1px solid {BORDER_COLOR};

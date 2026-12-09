@@ -38,6 +38,11 @@ class LoginDialog(QDialog):
         self.security_context: SecurityContext | None = None
 
         self.setWindowTitle("Bedsheet POS — Unlock Session" if lock_mode else "Bedsheet POS — Staff Sign In")
+        from PySide6.QtGui import QIcon
+        from app.config.paths import get_bundle_base_dir
+        ico_path = get_bundle_base_dir() / "assets" / "logo.ico"
+        if ico_path.exists():
+            self.setWindowIcon(QIcon(str(ico_path)))
         self.setModal(True)
         self.setMinimumWidth(420)
 

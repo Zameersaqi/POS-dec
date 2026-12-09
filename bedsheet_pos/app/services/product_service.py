@@ -14,6 +14,8 @@ from app.repositories.audit_repo import AuditRepository
 from app.repositories.product_repo import ProductRepository, normalize_attribute_signature
 from app.services.auth_service import AuthService, SecurityContext
 from app.services.settings_service import SettingsService
+from app.domain.quantity import to_milli
+from app.repositories.inventory_repo import InventoryRepository
 
 
 class ProductService:
@@ -242,6 +244,7 @@ class ProductService:
         min_price_paisa: int = 0,
         reorder_level_milli: int = 0,
         manufacturer_barcode: str = "",
+        initial_stock_qty: str | int | Decimal = 0,
     ) -> tuple[int, int, str]:
         """Atomically create parent product + first variant using global 1001+ sequence."""
         self.auth_service.require_permission(ctx, "products.create")
@@ -291,6 +294,7 @@ class ProductService:
                 seq_start=seq_start,
                 sync_barcode=sync_bc,
                 enforce_min_price=enforce_min_price,
+                initial_stock_qty=initial_stock_qty,
             )
 
             self.audit_repo.record_audit(
@@ -314,6 +318,7 @@ class ProductService:
         min_price_paisa: int = 0,
         reorder_level_milli: int = 0,
         manufacturer_barcode: str = "",
+        initial_stock_qty: str | int | Decimal = 0,
     ) -> tuple[int, str]:
         self.auth_service.require_permission(ctx, "products.create")
         seq_start = int(self.settings_service.get("prod.code_sequence_start") or 1001)
@@ -339,6 +344,7 @@ class ProductService:
                 seq_start=seq_start,
                 sync_barcode=sync_bc,
                 enforce_min_price=enforce_min,
+                initial_stock_qty=initial_stock_qty,
             )
 
     def _create_variant_in_tx(
@@ -357,6 +363,7 @@ class ProductService:
         sync_barcode: bool,
         enforce_min_price: bool,
         explicit_sku: str | None = None,
+        initial_stock_qty: str | int | Decimal = 0,
     ) -> tuple[int, str]:
         self._validate_prices(retail_price_paisa, wholesale_price_paisa, min_price_paisa, enforce_min_price)
         sig = normalize_attribute_signature(attributes)
@@ -405,6 +412,26 @@ class ProductService:
             self.repo.record_price_change(
                 conn, variant_id=variant_id, field="min", old_paisa=0, new_paisa=min_price_paisa, changed_by=actor_id
             )
+
+        qty_milli = to_milli(initial_stock_qty)
+        if qty_milli > 0:
+            prod = self.repo.get_product(conn, product_id)
+            if prod and int(prod["track_stock"]):
+                inv_repo = InventoryRepository()
+                loc = inv_repo.get_location_by_code(conn, "SELLABLE")
+                if loc:
+                    inv_repo.append_movement_and_update_balance(
+                        conn,
+                        variant_id=variant_id,
+                        location_id=int(loc["id"]),
+                        qty_in_milli=qty_milli,
+                        qty_out_milli=0,
+                        source_type="OPENING_STOCK",
+                        unit_cost_snapshot_paisa=0,
+                        created_by=actor_id,
+                        allow_negative=True,
+                    )
+
         return variant_id, sku
 
     @staticmethod

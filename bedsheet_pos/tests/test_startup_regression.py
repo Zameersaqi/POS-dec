@@ -259,6 +259,9 @@ def test_login_dialog_security_context_and_main_handoff(tmp_path: Path) -> None:
                 def setStyleSheet(self, _s: str) -> None:
                     return None
 
+                def setWindowIcon(self, _icon) -> None:
+                    return None
+
                 def exec(self) -> int:
                     return 0
 

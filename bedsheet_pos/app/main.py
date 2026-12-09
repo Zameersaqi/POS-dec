@@ -143,9 +143,22 @@ def main(argv: list[str] | None = None) -> int:
     from app.ui.setup_wizard import SetupWizardDialog
 
     logger = get_logger(__name__)
+    import ctypes
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AroojCloth.BedsheetPOS.v3")
+        except Exception:
+            pass
+
     qt_app = QApplication(argv if argv is not None else sys.argv)
     qt_app.setApplicationName("Bedsheet POS")
     qt_app.setApplicationVersion(APP_VERSION)
+
+    from PySide6.QtGui import QIcon
+    from app.config.paths import get_bundle_base_dir
+    ico_path = get_bundle_base_dir() / "assets" / "logo.ico"
+    if ico_path.exists():
+        qt_app.setWindowIcon(QIcon(str(ico_path)))
 
     from app.ui.theme import apply_forced_light_theme, build_application_stylesheet
     apply_forced_light_theme(qt_app)

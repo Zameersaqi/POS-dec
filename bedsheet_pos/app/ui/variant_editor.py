@@ -378,17 +378,20 @@ class VariantEditorDialog(QDialog):
         layout.addWidget(self.attr_group)
 
         # Pricing Group (PKR)
-        price_group = QGroupBox("Pricing & Reorder Level (PKR)")
+        price_group = QGroupBox("Pricing, Reorder Level & Initial Stock (PKR)")
         pr_form = QFormLayout(price_group)
         pr_form.setSpacing(8)
         self.retail_edit = QLineEdit("0")
         self.wholesale_edit = QLineEdit("0")
         self.min_edit = QLineEdit("0")
         self.reorder_edit = QLineEdit("0")
+        self.initial_stock_edit = QLineEdit("0")
+        self.initial_stock_edit.setPlaceholderText("Opening stock quantity in inventory")
         pr_form.addRow("Retail Price (Rs.) *", self.retail_edit)
         pr_form.addRow("Wholesale Price (Rs.)", self.wholesale_edit)
         pr_form.addRow("Minimum Selling Price (Rs.)", self.min_edit)
         pr_form.addRow("Reorder Alert Level", self.reorder_edit)
+        pr_form.addRow("Initial Stock Qty (Opening Inventory)", self.initial_stock_edit)
         layout.addWidget(price_group)
 
         scroll.setWidget(body)
@@ -461,6 +464,8 @@ class VariantEditorDialog(QDialog):
             self.min_edit.setText(str(paisa_to_decimal_pkr(int(v["min_price_paisa"]))))
             reorder_dec = Decimal(int(v["reorder_level_milli"])) / Decimal("1000")
             self.reorder_edit.setText(str(int(reorder_dec)) if reorder_dec == int(reorder_dec) else str(reorder_dec))
+            self.initial_stock_edit.setEnabled(False)
+            self.initial_stock_edit.setText("N/A (Managed via Stocktake/GRN)")
 
             can_edit_prod = self.actor_ctx.has_permission("products.edit")
             can_edit_price = self.actor_ctx.has_permission("products.edit_price")
@@ -502,6 +507,7 @@ class VariantEditorDialog(QDialog):
             self.wholesale_edit.setText(str(paisa_to_decimal_pkr(int(v["wholesale_price_paisa"]))))
             self.min_edit.setText(str(paisa_to_decimal_pkr(int(v["min_price_paisa"]))))
             self.reorder_edit.setText("0")
+            self.initial_stock_edit.setText("0")
         elif self.product_id is not None:
             self.setWindowTitle("Add Sibling Variant to Existing Product")
             p = self.product_service.get_product(self.actor_ctx, self.product_id)
@@ -534,6 +540,7 @@ class VariantEditorDialog(QDialog):
                 self.min_edit.setText(str(paisa_to_decimal_pkr(int(last_v["min_price_paisa"]))))
                 reorder_dec = Decimal(int(last_v["reorder_level_milli"])) / Decimal("1000")
                 self.reorder_edit.setText(str(int(reorder_dec)) if reorder_dec == int(reorder_dec) else str(reorder_dec))
+            self.initial_stock_edit.setText("0")
         else:
             self.setWindowTitle("New Product & Variant Setup")
             self.sku_edit.setText("(Auto-generated next code, e.g. 1001)")
@@ -542,6 +549,7 @@ class VariantEditorDialog(QDialog):
             elif self.cat_combo.count() > 0:
                 self.cat_combo.setCurrentIndex(0)
             self._select_combo_data(self.unit_combo, "PCS")
+            self.initial_stock_edit.setText("0")
 
     def _select_combo_data(self, combo: QComboBox, target_val: Any) -> None:
         if target_val is None:
@@ -660,18 +668,22 @@ class VariantEditorDialog(QDialog):
                 attrs[axis_code] = val
         return attrs
 
-    def _parse_pricing_fields(self) -> tuple[int, int, int, int]:
+    def _parse_pricing_fields(self) -> tuple[int, int, int, int, Decimal]:
         try:
             ret_p = pkr_to_paisa((self.retail_edit.text() or "0").strip())
             wh_p = pkr_to_paisa((self.wholesale_edit.text() or "0").strip())
             min_p = pkr_to_paisa((self.min_edit.text() or "0").strip())
             reo_dec = Decimal((self.reorder_edit.text() or "0").strip())
+            init_text = self.initial_stock_edit.text().strip()
+            init_stock = Decimal(init_text if init_text and not init_text.startswith("N/A") else "0")
         except (InvalidOperation, ValueError) as exc:
-            raise ValidationError("Enter valid numeric amounts for prices and reorder level.") from exc
+            raise ValidationError("Enter valid numeric amounts for prices, reorder level, and initial stock.") from exc
         if reo_dec < Decimal("0"):
             raise ValidationError("Reorder alert level cannot be negative.")
+        if init_stock < Decimal("0"):
+            raise ValidationError("Initial stock quantity cannot be negative.")
         reo_milli = int((reo_dec * Decimal("1000")).to_integral_value())
-        return ret_p, wh_p, min_p, reo_milli
+        return ret_p, wh_p, min_p, reo_milli, init_stock
 
     def _on_batch_matrix(self) -> None:
         if self.variant_id is not None:
@@ -691,7 +703,7 @@ class VariantEditorDialog(QDialog):
             return
 
         try:
-            ret_p, wh_p, min_p, reo_milli = self._parse_pricing_fields()
+            ret_p, wh_p, min_p, reo_milli, init_stock = self._parse_pricing_fields()
             created_skus: list[str] = []
             created_ids: list[int] = []
 
@@ -714,6 +726,7 @@ class VariantEditorDialog(QDialog):
                         wholesale_price_paisa=wh_p,
                         min_price_paisa=min_p,
                         reorder_level_milli=reo_milli,
+                        initial_stock_qty=init_stock,
                     )
                 else:
                     assert target_product_id is not None
@@ -725,6 +738,7 @@ class VariantEditorDialog(QDialog):
                         wholesale_price_paisa=wh_p,
                         min_price_paisa=min_p,
                         reorder_level_milli=reo_milli,
+                        initial_stock_qty=init_stock,
                     )
                 created_ids.append(vid)
                 created_skus.append(sku)
@@ -744,7 +758,7 @@ class VariantEditorDialog(QDialog):
 
     def _on_save(self) -> None:
         try:
-            ret_p, wh_p, min_p, reo_milli = self._parse_pricing_fields()
+            ret_p, wh_p, min_p, reo_milli, init_stock = self._parse_pricing_fields()
 
             if self.variant_id is not None and self.product_id is not None:
                 if self.actor_ctx.has_permission("products.edit"):
@@ -785,6 +799,7 @@ class VariantEditorDialog(QDialog):
                     min_price_paisa=min_p,
                     reorder_level_milli=reo_milli,
                     manufacturer_barcode=self.mfg_barcode_edit.text(),
+                    initial_stock_qty=init_stock,
                 )
                 self.created_variant_id = vid
                 self.created_sku = sku
@@ -806,6 +821,7 @@ class VariantEditorDialog(QDialog):
                     min_price_paisa=min_p,
                     reorder_level_milli=reo_milli,
                     manufacturer_barcode=self.mfg_barcode_edit.text(),
+                    initial_stock_qty=init_stock,
                 )
                 self.created_variant_id = vid
                 self.created_sku = sku
