@@ -1,4 +1,4 @@
-"""Main Application Window Shell hosting all 31 Screens, RBAC navigation, Switch Cashier, & Idle Auto-Lock."""
+"""Main Application Window Shell hosting all 31 Screens, Top Ribbon Navigation, Switch Cashier, & Idle Auto-Lock."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,9 +11,8 @@ from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QStackedWidget,
@@ -161,7 +160,7 @@ class _OpsPlaceholderScreen(QWidget):
 
 
 class MainWindow(QMainWindow):
-    """Unified multi-screen desktop shell with RBAC sidebar, switch-cashier lock, and idle auto-lock."""
+    """Unified multi-screen desktop shell with Top Ribbon navigation, switch-cashier lock, and idle auto-lock."""
 
     def __init__(
         self,
@@ -177,6 +176,8 @@ class MainWindow(QMainWindow):
         self.ops_screen_factories = ops_screen_factories or {}
         self._screens: dict[str, QWidget] = {}
         self._factories: dict[str, Callable[[], QWidget]] = {}
+        self._screen_category: dict[str, str] = {}
+        self._code_to_action: dict[str, Any] = {}
         self._last_activity = monotonic()
         self._locked_modal_open = False
 
@@ -255,46 +256,46 @@ class MainWindow(QMainWindow):
         tb.addWidget(help_btn)
 
         central = QWidget()
-        hl = QHBoxLayout(central)
-        hl.setContentsMargins(8, 8, 8, 8)
-        hl.setSpacing(8)
+        vl = QVBoxLayout(central)
+        vl.setContentsMargins(8, 6, 8, 8)
+        vl.setSpacing(6)
 
-        self.nav_list = QListWidget()
-        self.nav_list.setMinimumWidth(230)
-        self.nav_list.setMaximumWidth(260)
-        self.nav_list.setStyleSheet(f"""
-            QListWidget {{
-                background-color: #ffffff;
-                border: 1px solid {BORDER_COLOR};
-                border-radius: 8px;
-                padding: 6px;
-                font-size: 13px;
-                outline: none;
-            }}
-            QListWidget::item {{
-                height: 36px;
-                padding: 0 10px;
-                margin-bottom: 2px;
-                border-radius: 6px;
-                color: #334155;
-                font-weight: 500;
-            }}
-            QListWidget::item:hover {{
-                background-color: #f8fafc;
-                color: {TEXT_MAIN};
-            }}
-            QListWidget::item:selected {{
-                background-color: {PRIMARY_LIGHT};
-                color: {PRIMARY};
-                font-weight: 600;
-                border-left: 3px solid {PRIMARY};
-            }}
-        """)
-        self.nav_list.currentRowChanged.connect(self._on_nav_row)
-        hl.addWidget(self.nav_list)
+        # Top Category Ribbon Bar
+        self.ribbon_bar = QHBoxLayout()
+        self.ribbon_bar.setSpacing(6)
+        self.category_buttons: dict[str, QPushButton] = {}
+
+        categories = [
+            ("Sales & POS", "🛒"),
+            ("Inventory & Catalog", "📦"),
+            ("Purchasing & Suppliers", "📋"),
+            ("Customers & Workshop", "👥"),
+            ("Finance & Admin", "📊"),
+        ]
+
+        for cat_name, icon in categories:
+            btn = QPushButton(f"{icon}  {cat_name} ▾")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setStyleSheet(
+                f"QPushButton {{ background-color: #ffffff; color: {TEXT_MAIN}; border: 1px solid {BORDER_COLOR}; "
+                f"border-radius: 6px; padding: 6px 14px; font-weight: 600; font-size: 13px; }} "
+                f"QPushButton:hover {{ background-color: #f1f5f9; border-color: {PRIMARY}; color: {PRIMARY}; }}"
+            )
+            menu = QMenu(self)
+            menu.setStyleSheet(
+                f"QMenu {{ background-color: #ffffff; border: 1px solid {BORDER_COLOR}; border-radius: 6px; padding: 4px; font-size: 13px; color: {TEXT_MAIN}; }} "
+                f"QMenu::item {{ padding: 6px 20px; border-radius: 4px; }} "
+                f"QMenu::item:selected {{ background-color: {PRIMARY_LIGHT}; color: {PRIMARY}; font-weight: 600; }}"
+            )
+            btn.setMenu(menu)
+            self.ribbon_bar.addWidget(btn)
+            self.category_buttons[cat_name] = btn
+
+        self.ribbon_bar.addStretch(1)
+        vl.addLayout(self.ribbon_bar)
 
         self.stack = AnimatedStackedWidget()
-        hl.addWidget(self.stack, 1)
+        vl.addWidget(self.stack, 1)
         self.setCentralWidget(central)
 
     def _bind_global_shortcuts(self) -> None:
@@ -302,6 +303,8 @@ class MainWindow(QMainWindow):
         sc_help.activated.connect(self._show_shortcuts_help)
         sc_printers = QShortcut(QKeySequence("Ctrl+T"), self)
         sc_printers.activated.connect(lambda: self.navigate_to("SCR-28"))
+        sc_pos = QShortcut(QKeySequence("F2"), self)
+        sc_pos.activated.connect(lambda: self.navigate_to("SCR-02"))
 
     def _show_shortcuts_help(self) -> None:
         QMessageBox.information(
@@ -309,7 +312,7 @@ class MainWindow(QMainWindow):
             "Bedsheet POS — Offline Keyboard Shortcuts",
             "Global:\n"
             "  • F1 — Show Keyboard Shortcuts Help\n"
-            "  • F2 (Dashboard) — Open POS Counter\n"
+            "  • F2 — Open POS Counter\n"
             "  • Ctrl+T — Open Printer & Label Manager\n\n"
             "POS Counter (SCR-02):\n"
             "  • Ctrl+F — Focus Barcode / Product Search\n"
@@ -478,55 +481,58 @@ class MainWindow(QMainWindow):
             ("SCR-31", "Diagnostics", "admin.diagnostics", (lambda: DiagnosticsScreen(diagnostics_service=s.diagnostics_service, actor_ctx=ctx)) if s.diagnostics_service else make_ops("SCR-31", "Diagnostics & Support Bundle")),
         ]
 
+    def _get_category_for_code(self, code: str) -> str:
+        sales_pos = {"SCR-01", "SCR-02", "SCR-13", "SCR-14", "SCR-19", "SCR-20"}
+        inventory_cat = {"SCR-03", "SCR-05", "SCR-06", "SCR-07", "SCR-08", "SCR-09"}
+        purchasing_sup = {"SCR-10", "SCR-11", "SCR-12", "SCR-15", "SCR-16"}
+        customers_wk = {"SCR-17", "SCR-18", "SCR-21", "SCR-22"}
+        if code in sales_pos:
+            return "Sales & POS"
+        elif code in inventory_cat:
+            return "Inventory & Catalog"
+        elif code in purchasing_sup:
+            return "Purchasing & Suppliers"
+        elif code in customers_wk:
+            return "Customers & Workshop"
+        else:
+            return "Finance & Admin"
+
     def _rebuild_navigation(self) -> None:
-        self.nav_list.clear()
+        for btn in self.category_buttons.values():
+            menu = btn.menu()
+            if menu is not None:
+                menu.clear()
+
         while self.stack.count() > 0:
             w = self.stack.widget(0)
             self.stack.removeWidget(w)
             w.deleteLater()
+
         self._screens.clear()
         self._factories.clear()
+        self._screen_category.clear()
+        self._code_to_action.clear()
 
         for code, title, perm, factory in self._screen_specs():
             if perm and not self.actor_ctx.has_permission(perm):
                 continue
-            item = QListWidgetItem(f"{title} ({code})")
-            item.setData(Qt.ItemDataRole.UserRole, code)
-            self.nav_list.addItem(item)
             self._factories[code] = factory
+            cat_name = self._get_category_for_code(code)
+            self._screen_category[code] = cat_name
+            if cat_name in self.category_buttons:
+                btn = self.category_buttons[cat_name]
+                menu = btn.menu()
+                if menu is not None:
+                    action = menu.addAction(f"{title} ({code})")
+                    action.setData(code)
+                    action.triggered.connect(lambda checked=False, c=code: self.navigate_to(c))
+                    self._code_to_action[code] = action
 
-        if self.nav_list.count() > 0:
-            self.nav_list.setCurrentRow(0)
-
-    def _on_nav_row(self, row: int) -> None:
-        if row < 0:
-            return
-        item = self.nav_list.item(row)
-        if item is None:
-            return
-        code = str(item.data(Qt.ItemDataRole.UserRole))
-        if code not in self._screens:
-            try:
-                widget = self._factories[code]()
-                self._screens[code] = widget
-                self.stack.addWidget(widget)
-            except Exception as exc:
-                _logger.exception("Failed to initialize screen %s", code, extra={"correlation_id": "-"})
-                show_error_dialog(self, exc, title=f"Screen Init Error ({code})")
-                return
-        target = self._screens[code]
-        target_idx = self.stack.indexOf(target)
-        if hasattr(self.stack, "slide_or_fade_to_index") and target_idx >= 0:
-            self.stack.slide_or_fade_to_index(target_idx)
-        else:
-            self.stack.setCurrentWidget(target)
-        refresh_fn = getattr(target, "refresh", None) or getattr(target, "reload", None)
-        if callable(refresh_fn):
-            try:
-                refresh_fn()
-            except Exception as exc:  # noqa: BLE001
-                _logger.exception("Screen refresh failed for %s", code, extra={"correlation_id": "-"})
-                show_error_dialog(self, exc, title=f"Refresh Error ({code})")
+        if "SCR-01" in self._factories:
+            self.navigate_to("SCR-01")
+        elif self._factories:
+            first_code = next(iter(self._factories.keys()))
+            self.navigate_to(first_code)
 
     def navigate_to(self, scr_code: str) -> None:
         if scr_code == "SCR-28":
@@ -538,10 +544,50 @@ class MainWindow(QMainWindow):
             )
             dlg.exec()
             return
-        for i in range(self.nav_list.count()):
-            if self.nav_list.item(i).data(Qt.ItemDataRole.UserRole) == scr_code:
-                self.nav_list.setCurrentRow(i)
+
+        if scr_code not in self._factories:
+            QMessageBox.warning(self, "Navigation", f"Screen {scr_code} not found or permission denied.")
+            return
+
+        if scr_code not in self._screens:
+            try:
+                widget = self._factories[scr_code]()
+                self._screens[scr_code] = widget
+                self.stack.addWidget(widget)
+            except Exception as exc:
+                _logger.exception("Failed to initialize screen %s", scr_code, extra={"correlation_id": "-"})
+                show_error_dialog(self, exc, title=f"Screen Init Error ({scr_code})")
                 return
+
+        target = self._screens[scr_code]
+        target_idx = self.stack.indexOf(target)
+        if hasattr(self.stack, "slide_or_fade_to_index") and target_idx >= 0:
+            self.stack.slide_or_fade_to_index(target_idx)
+        else:
+            self.stack.setCurrentWidget(target)
+
+        refresh_fn = getattr(target, "refresh", None) or getattr(target, "reload", None)
+        if callable(refresh_fn):
+            try:
+                refresh_fn()
+            except Exception as exc:  # noqa: BLE001
+                _logger.exception("Screen refresh failed for %s", scr_code, extra={"correlation_id": "-"})
+                show_error_dialog(self, exc, title=f"Refresh Error ({scr_code})")
+
+        active_cat = self._screen_category.get(scr_code)
+        for cat_name, btn in self.category_buttons.items():
+            if cat_name == active_cat:
+                btn.setStyleSheet(
+                    f"QPushButton {{ background-color: {PRIMARY_LIGHT}; color: {PRIMARY}; border: 1px solid {PRIMARY}; "
+                    f"border-radius: 6px; padding: 6px 14px; font-weight: 700; font-size: 13px; }} "
+                    f"QPushButton:hover {{ background-color: {PRIMARY_LIGHT}; border-color: {PRIMARY}; color: {PRIMARY}; }}"
+                )
+            else:
+                btn.setStyleSheet(
+                    f"QPushButton {{ background-color: #ffffff; color: {TEXT_MAIN}; border: 1px solid {BORDER_COLOR}; "
+                    f"border-radius: 6px; padding: 6px 14px; font-weight: 600; font-size: 13px; }} "
+                    f"QPushButton:hover {{ background-color: #f1f5f9; border-color: {PRIMARY}; color: {PRIMARY}; }}"
+                )
 
     def _open_return_for_invoice(self, invoice_no: str) -> None:
         if not self.actor_ctx.has_permission("pos.create_return"):
